@@ -288,7 +288,7 @@ def test_json_mode_keeps_stdout_pure_json_when_the_gate_fails():
         "sys.exit(ns.main())"
     )
     res = subprocess.run([sys.executable, "-c", driver], capture_output=True,
-                         text=True, timeout=120, cwd=str(ROOT))
+                         text=True, encoding="utf-8", timeout=120, cwd=str(ROOT))
     assert res.returncode == 1
     import json
     report = json.loads(res.stdout)            # nothing but JSON on stdout
@@ -320,8 +320,25 @@ def test_fingerprint_many_queue_does_not_time_out(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# neighbour cache: 'arp -a' is not UTF-8 on Windows
+# ---------------------------------------------------------------------------
+
+
+def test_arp_table_survives_output_that_is_not_utf8():
+    res = subprocess.run([sys.executable, "-X", "utf8", "-c", "import netspectre; netspectre.arp_table()"],
+                         capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=str(ROOT))
+    assert res.returncode == 0, res.stderr
+
+
+# ---------------------------------------------------------------------------
 # web demo / guide
 # ---------------------------------------------------------------------------
+
+
+def test_demo_title_spells_the_same_name_as_the_program():
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    title = html.split("<pre>")[1].split("</pre>")[0]
+    assert title.strip("\n") == ns.BANNER.strip("\n")
 
 
 def test_demo_has_no_python_only_string_methods():

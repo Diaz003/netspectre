@@ -54,6 +54,22 @@ jobs:
           pip install pytest
           python -m pytest tests/ -v
 
+  windows:
+    name: full suite on Windows (py3.13)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Run pytest suite (closed ports and pipes behave differently here)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[fingerprint]" pytest
+          python -m pytest tests/ -v --tb=short
+
   fingerprint-engine:
     name: fingerprint engine (py${{ matrix.python }}) — with aiohttp
     runs-on: ubuntu-latest

@@ -121,6 +121,26 @@ BANNER = r"""
 """
 
 
+def _fix_output_encoding() -> None:
+    """Never let a tick or a box line crash the program.
+
+    On Windows a pipe or a file gets the ANSI code page (cp1252), which has no
+    "✓" or "─": the first one raised UnicodeEncodeError. Pipes and files switch
+    to UTF-8; a terminal keeps its encoding and shows "?" for what it lacks.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            "✓─·…".encode(stream.encoding or "ascii")
+        except (UnicodeEncodeError, LookupError):
+            try:
+                if stream.isatty():
+                    stream.reconfigure(errors="replace")
+                else:
+                    stream.reconfigure(encoding="utf-8")
+            except (AttributeError, ValueError, OSError):
+                pass  # not a regular text stream (IDE, test capture): leave it
+
+
 def draw_banner(ansi: Ansi) -> None:
     print(c(ansi, "cyan", BANNER))
     print(
@@ -199,6 +219,39 @@ TLS_PORTS = {443, 4443, 8443, 993, 995, 465}  # never send plaintext probes here
 # 445/3389 catch Windows boxes, 62078 iPhones/iPads (lockdown service).
 PROBE_PORTS = (80, 443, 22, 445, 3389, 62078)
 REFUSED_CODES = {errno.ECONNREFUSED, 10061}  # 10061 = WSAECONNREFUSED (Windows)
+
+_WSA_IOCTL = None
+if sys.platform == "win32":
+    try:
+        import ctypes
+
+        class _InitialRto(ctypes.Structure):
+            _fields_ = [("rtt", ctypes.c_ushort), ("max_syn_retransmissions", ctypes.c_ubyte)]
+
+        _WSA_IOCTL = ctypes.WinDLL("ws2_32").WSAIoctl
+        _WSA_IOCTL.argtypes = [
+            ctypes.c_size_t, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p,
+            ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong), ctypes.c_void_p, ctypes.c_void_p,
+        ]
+    except (ImportError, OSError, AttributeError):
+        _WSA_IOCTL = None
+
+
+def _refuse_fast(sock: socket.socket, timeout: float) -> None:
+    """Windows only: learn that a port is closed as soon as the RST arrives.
+
+    Windows retries a refused connection for about two seconds before reporting
+    it. With the default timeouts (0.5 s and 1 s) closed ports looked "filtered"
+    and hosts without open ports looked down. Asking for no SYN retries fixes it.
+    Longer timeouts already see the refusal and keep the retries. Best effort: if
+    the option is missing (old Windows) everything works as before.
+    """
+    if _WSA_IOCTL is None or timeout > 2.5:
+        return
+    # rtt 0xFFFF = leave as is, 0xFE = TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS
+    params, done = _InitialRto(0xFFFF, 0xFE), ctypes.c_ulong(0)
+    _WSA_IOCTL(sock.fileno(), 0x98000011, ctypes.byref(params), ctypes.sizeof(params),  # SIO_TCP_INITIAL_RTO
+               None, 0, ctypes.byref(done), None, None)
 
 # ---------------------------------------------------------------------------
 #  Risk catalog: services whose exposure deserves a warning in the audit.
@@ -627,6 +680,7 @@ def tcp_alive(ip: str, port: int, timeout: float) -> bool:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.settimeout(timeout)
+            _refuse_fast(s, timeout)
             rc = s.connect_ex((ip, port))
             return rc == 0 or rc in REFUSED_CODES
     except OSError:
@@ -673,6 +727,7 @@ def audit_port(ip: str, port: int, timeout: float) -> PortResult:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.settimeout(timeout)
+            _refuse_fast(s, timeout)
             rc = s.connect_ex((ip, port))
             if rc == 0:
                 banner = ""
@@ -822,7 +877,8 @@ def _arp_entries() -> list[tuple[str, str, str]]:
             cmd = ["ip", "neigh"]
         else:
             cmd = ["arp", "-an"]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=6)  # noqa: S603
+        res = subprocess.run(cmd, capture_output=True, text=True, errors="replace",  # noqa: S603
+                             timeout=6)
         text = res.stdout
     except (OSError, subprocess.SubprocessError):
         return rows
@@ -2291,6 +2347,7 @@ def repl(session: Session) -> None:
 
 def main() -> int:
     """Entry point (also used by the 'netspectre' console script)."""
+    _fix_output_encoding()
     try:
         return _main()
     except BrokenPipeError:

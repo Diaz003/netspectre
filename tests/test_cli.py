@@ -5,6 +5,7 @@ exercised; REPL flows run through stdin pipes exactly like a user would.
 """
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -17,12 +18,14 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "netspectre.py"
 
 
-def run_cli(args, stdin=""):
+def run_cli(args, stdin="", env=None):
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         input=stdin,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        env=env,
         timeout=120,
     )
 
@@ -196,3 +199,13 @@ def test_repl_help_lists_core_commands():
     assert res.returncode == 0
     for cmd in ("hosts", "ports", "udp", "fingerprint", "risks", "save"):
         assert cmd in res.stdout
+
+
+@pytest.mark.parametrize("codepage", ["cp1252", "cp850", "ascii"])
+def test_repl_output_survives_a_pipe_without_utf8(codepage):
+    """Windows pipes default to cp1252: the box lines used to crash 'help'."""
+    res = run_cli(["--no-color"], stdin="help\nexit\n",
+                  env={**os.environ, "PYTHONIOENCODING": codepage, "PYTHONUTF8": "0"})
+    assert res.returncode == 0
+    assert "unhandled error" not in res.stdout
+    assert "fingerprint" in res.stdout and "─" in res.stdout

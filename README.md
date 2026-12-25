@@ -139,7 +139,7 @@ netspectre.py          # la herramienta (solo librería estándar)
 http_fingerprinter.py  # motor de fingerprint HTTP (necesita aiohttp)
 index.html             # demo en el navegador con red simulada
 guide.html             # guía visual de comandos
-tests/                 # 86 tests con pytest
+tests/                 # 91 tests con pytest
 ```
 
 Para pasar los tests: `pip install pytest aiohttp` y luego `python -m pytest`.
