@@ -95,7 +95,7 @@ def test_rule_priority_hnap_beats_luci():
 def test_plain_http_admin_title_is_medium_finding():
     hit = match_web_finding(_fp(title="Router Admin Login"))
     assert hit == ("medium", "web-plain-http",
-                   "HTTP management interface without TLS on the LAN")
+                   "Panel de administración sin cifrar: la contraseña viaja a la vista")
 
 
 @pytest.mark.parametrize("title", ["admin", "Router", "Gateway", "Login",

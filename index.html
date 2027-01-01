@@ -1,952 +1,755 @@
-<!DOCTYPE html>
-<html lang="es">
+<!doctype html>
+<html lang="es" data-modo="demo">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NetSpectre — Web REPL Demo</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetSpectre: quién hay en tu red</title>
+<meta name="description" content="Mira qué aparatos hay en tu red, qué tienen abierto y cómo cerrarlo. Demo con una red inventada.">
+<meta name="theme-color" content="#0e1519">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23f3fffa' d='M5 1h6v1h2v1h1v3h1v9h-2v-1h-1v1h-2v-1H9v1H7v-1H6v1H4v-1H3v1H1V6h1V3h1V2h2z'/%3E%3Cpath fill='%230a0f12' d='M5 5h2v3H5zm4 0h2v3H9z'/%3E%3C/svg%3E">
 <style>
-  :root {
-    --bg: #0a0e12; --panel: #0d1319; --border: #1d2a38;
-    --cyan: #3ddad7; --mag: #d857ff; --green: #4ade80; --yellow: #fbbf24;
-    --red: #f87171; --gray: #64748b; --text: #c9d6e3; --white: #e8f0f8;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: radial-gradient(1200px 600px at 50% -10%, #101823 0%, var(--bg) 60%);
-    color: var(--text);
-    font-family: "Cascadia Code", "Fira Code", Consolas, "DejaVu Sans Mono", monospace;
-    min-height: 100vh; padding: 24px 16px 40px;
-  }
-  .wrap { max-width: 980px; margin: 0 auto; }
-  .head { text-align: center; margin-bottom: 18px; }
-  .head pre { color: var(--cyan); text-shadow: 0 0 12px rgba(61,218,215,.35); display: inline-block; text-align: left; font-size: 13px; line-height: 1.25; }
-  .head h1 { color: var(--mag); font-size: 20px; letter-spacing: 2px; margin-top: 4px; }
-  .head .sub { color: var(--gray); font-size: 12px; margin-top: 4px; }
-  .badges { margin-top: 8px; }
-  .badge { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 11px; color: var(--gray); margin: 0 4px; }
-  .badge.sim { color: var(--yellow); border-color: #4a3b12; }
-  .badge.ansi { color: var(--cyan); border-color: #14424a; }
-  .term {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: 0 12px 40px rgba(0,0,0,.5); overflow: hidden;
-  }
-  .bar { display: flex; align-items: center; gap: 8px; background: #0a1017; border-bottom: 1px solid var(--border); padding: 9px 12px; }
-  .dot { width: 11px; height: 11px; border-radius: 50%; }
-  .d1 { background: #ff5f57; } .d2 { background: #febc2e; } .d3 { background: #28c840; }
-  .bar .t { color: var(--gray); font-size: 12px; margin-left: 6px; }
-  .bar .btn { margin-left: auto; background: transparent; border: 1px solid var(--border); color: var(--gray); font: inherit; font-size: 11px; padding: 3px 10px; border-radius: 6px; cursor: pointer; }
-  .bar .btn:hover { color: var(--cyan); border-color: var(--cyan); }
-  #out { height: 480px; overflow-y: auto; padding: 14px 16px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
-  #out::-webkit-scrollbar { width: 9px; } #out::-webkit-scrollbar-thumb { background: #1d2a38; border-radius: 6px; }
-  .inrow { display: flex; align-items: center; border-top: 1px solid var(--border); background: #0a1017; padding: 10px 14px; }
-  .inrow .ps { color: var(--mag); font-weight: 700; white-space: nowrap; }
-  .inrow .ps .ctx { color: var(--gray); font-weight: 400; }
-  #cmd { flex: 1; background: transparent; border: 0; outline: 0; color: var(--white); font: inherit; font-size: 13px; margin-left: 8px; caret-color: var(--cyan); }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; justify-content: center; }
-  .chip { background: transparent; border: 1px solid var(--border); color: var(--text); font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 8px; cursor: pointer; }
-  .chip:hover { border-color: var(--cyan); color: var(--cyan); }
-  .howto { margin-top: 22px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); padding: 16px 18px; }
-  .howto h2 { color: var(--cyan); font-size: 14px; letter-spacing: 1px; margin-bottom: 10px; }
-  .howto p { font-size: 12.5px; color: var(--text); margin: 8px 0; }
-  .howto code { background: #0a1017; border: 1px solid var(--border); border-radius: 5px; padding: 1px 7px; color: var(--yellow); font-size: 12px; }
-  .howto pre { background: #0a1017; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin: 10px 0; overflow-x: auto; font-size: 12.5px; line-height: 1.6; }
-  .howto .cm { color: var(--gray); } .howto .pr { color: var(--green); }
-  .foot { text-align: center; color: var(--gray); font-size: 11px; margin-top: 18px; }
-  .foot .w { color: var(--yellow); }
+/* Letra de los títulos: Jersey 15, de Sarah Cadigan-Fried (licencia SIL OFL 1.1) */
+@font-face { font-family: "Jersey 15"; font-weight: 400; font-display: swap; src: url(data:font/woff2;base64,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) format("woff2"); }
+:root { --noche: #0e1519; --tarjeta: #162026; --alta: #1d2a31; --linea: #2b3b43; --texto: #e8f1ec; --suave: #9db0ad;
+  --fantasma: #f3fffa; --menta: #8fd9bf; --rojo: #ff7c6f; --ambar: #ffc24b; --px: 4px;
+  --esquinas: polygon(0 var(--px), var(--px) var(--px), var(--px) 0, calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px), 100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%, var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px))); }
+* { box-sizing: border-box; }
+html { background: var(--noche); color: var(--texto); font: 17px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; }
+[hidden] { display: none !important; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ambar); outline-offset: 2px; }
+.ancho { width: min(1240px, 100% - 40px); margin-inline: auto; }
+h1, h2, .marca, .num { font-family: "Jersey 15", ui-monospace, monospace; font-weight: 400; font-synthesis: none; }
+button, input, summary { font: inherit; color: inherit; }
+button, summary { cursor: pointer; }
+
+.barra { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.marca { display: flex; align-items: center; gap: 10px; font-size: 30px; text-decoration: none; }
+.marca img { width: 30px; height: 33px; image-rendering: pixelated; }
+.barra nav { display: flex; gap: 22px; }
+.barra nav a { color: var(--suave); text-decoration: none; padding: 8px 0; }
+.barra nav a:hover { color: var(--texto); text-decoration: underline; }
+.aviso-demo { background: var(--ambar); color: #221703; }
+.aviso-demo p { margin-block: 0; padding-block: 9px; font-size: 16px; }
+
+#escena { display: block; width: 100%; image-rendering: pixelated; background: #15212a; }
+
+.control { padding-block: 34px 30px; }
+h1 { font-size: clamp(44px, 6.4vw, 84px); line-height: .95; margin: 0 0 14px; text-wrap: balance; }
+.control p { margin: 0 0 22px; color: var(--suave); font-size: 19px; max-width: 56ch; text-wrap: balance; }
+.botones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.boton { border: 0; background: var(--alta); padding: 13px 22px; min-height: 52px; clip-path: var(--esquinas); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; }
+.boton:hover { background: var(--linea); }
+.boton:focus-visible { outline-offset: -6px; }
+.boton.grande { background: var(--fantasma); color: #0e1519; font-size: 19px; padding-inline: 28px; }
+.boton.grande:hover { background: var(--menta); }
+.boton.grande:focus-visible { outline-color: #0e1519; }
+.nota { font-size: 16px !important; margin: 16px 0 0 !important; }
+.fallo { color: var(--rojo) !important; margin: 16px 0 0 !important; }
+
+.ajustes { margin-top: 18px; }
+.ajustes > summary { color: var(--suave); width: max-content; max-width: 100%; padding: 8px 0; text-decoration: underline; text-underline-offset: 4px; list-style: none; }
+.ajustes > summary::-webkit-details-marker { display: none; }
+.ajustes > summary:hover { color: var(--texto); }
+.campos { display: grid; gap: 20px; padding: 22px; margin-top: 8px; background: var(--tarjeta); clip-path: var(--esquinas); max-width: 640px; }
+.campos label, .campos legend { display: block; font-weight: 600; margin-bottom: 7px; padding: 0; }
+.campos fieldset { border: 0; margin: 0; padding: 0; }
+.campos input[type=text] { width: 100%; background: var(--noche); border: 2px solid var(--linea); padding: 11px 13px; min-height: 48px; font-family: ui-monospace, Consolas, monospace; font-size: 17px; border-radius: 0; }
+.campos .opcion { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 0; min-height: 40px; }
+.campos .opcion input { width: 20px; height: 20px; accent-color: var(--menta); margin: 0; flex: none; }
+.campos .opcion small { color: var(--suave); font-size: 16px; }
+.campos p { margin: 0; font-size: 16px; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: .94em; }
+
+.progreso { height: 20px; background: var(--tarjeta); clip-path: var(--esquinas); margin: 0 0 12px; max-width: 760px; }
+.progreso i { display: block; height: 100%; width: 0; background: var(--menta); }
+
+.menu { position: relative; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu div { position: absolute; z-index: 3; top: calc(100% + 6px); left: 0; display: grid; background: var(--alta); padding: 8px; min-width: 250px; clip-path: var(--esquinas); }
+.menu div button { background: none; border: 0; text-align: left; padding: 11px 14px; min-height: 44px; }
+.menu div button:hover { background: var(--linea); }
+
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.filtros button { border: 0; background: none; color: var(--suave); padding: 9px 15px; min-height: 44px; clip-path: var(--esquinas); }
+.filtros button[aria-pressed=true] { background: var(--alta); color: var(--texto); }
+.filtros button:hover { color: var(--texto); }
+.filtros .num { margin-left: 7px; font-size: 24px; line-height: 1; }
+.reja { display: grid; gap: 24px; align-items: start; padding-bottom: 70px; }
+.lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.fila { width: 100%; border: 0; background: var(--tarjeta); display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 18px; align-items: center; text-align: left; padding: 13px 20px 13px 16px; min-height: 76px; clip-path: var(--esquinas); }
+.fila:hover { background: var(--alta); }
+.fila:focus-visible { outline-offset: -5px; }
+.fila[aria-expanded=true] { background: var(--alta); box-shadow: inset 6px 0 0 var(--menta); }
+.fila img { width: 48px; height: 48px; image-rendering: pixelated; }
+.fila b { display: block; font-size: 19px; font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; }
+.fila small { color: var(--suave); font-size: 16px; overflow-wrap: anywhere; }
+.estado { text-align: right; color: var(--suave); font-size: 16px; line-height: 1.35; }
+.high { color: var(--rojo); font-weight: 600; } .medium { color: var(--ambar); font-weight: 600; }
+.nueva { animation: entra .35s steps(4) both; }
+@keyframes entra { from { opacity: 0; transform: translateY(8px); } }
+
+.detalle { background: var(--tarjeta); clip-path: var(--esquinas); padding: 26px; min-width: 0; }
+.detalle header { display: flex; gap: 20px; align-items: center; }
+.detalle header img { width: 96px; height: 96px; image-rendering: pixelated; flex: none; }
+h2 { font-size: 40px; line-height: 1; margin: 0; overflow-wrap: anywhere; }
+.detalle header p { margin: 5px 0 0; color: var(--suave); }
+.ficha { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 20px 0 0; font-size: 16px; }
+.ficha dt { color: var(--suave); } .ficha dd { margin: 0; font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.ficha dd.texto { font-family: inherit; }
+.puertos { list-style: none; margin: 22px 0 0; padding: 0; }
+.puertos > li { border-top: 2px solid var(--linea); padding: 15px 0; }
+.puerto { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.puerto .num { font-size: 28px; line-height: 1; }
+.puerto b { font-weight: 600; } .puerto small { display: block; color: var(--suave); font: 15px/1.45 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.riesgo { margin: 10px 0 0 78px; }
+.riesgo p { margin: 0 0 5px; font-size: 16px; }
+.riesgo strong { font-weight: 600; }
+.detalle .pista { margin: 20px 0 0; font-size: 16px; color: var(--suave); }
+
+@media (min-width: 980px) { .reja.partida { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); } aside.detalle { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; } }
+@media (max-width: 620px) {
+  .ancho { width: calc(100% - 32px); }
+  .control { padding-block: 24px; } .control p { font-size: 18px; }
+  .boton.grande { width: 100%; justify-content: center; }
+  .fila { grid-template-columns: 48px minmax(0, 1fr); gap: 2px 14px; padding: 12px 14px; }
+  .fila img { grid-row: span 2; align-self: center; } .estado { grid-column: 2; text-align: left; }
+  .detalle { padding: 20px 16px; } .detalle header img { width: 64px; height: 64px; } .detalle header { gap: 14px; }
+  .riesgo { margin-left: 0; } .puerto { grid-template-columns: 58px minmax(0, 1fr); }
+  .barra nav { gap: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .nueva { animation: none; } }
+@media (max-width: 359px) { .marca { font-size: 26px; gap: 8px; } .barra, .barra nav { gap: 11px; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="head">
-<pre>
-   _   _ _____ _____ ____  ____  _____ ____ _____ ____  _____
-  | \ | | ____|_   _/ ___||  _ \| ____/ ___|_   _|  _ \| ____|
-  |  \| |  _|   | | \___ \| |_) |  _|| |     | | | |_) |  _|
-  | |\  | |___  | |  ___) |  __/| |__| |___  | | |  _ <| |___
-  |_| \_|_____| |_| |____/|_|   |_____\____| |_| |_| \_\_____|
-</pre>
-    <h1>NETSPECTRE</h1>
-    <div class="sub">v2.0.1 — interactive local network auditing toolkit · terminal REPL demo</div>
-    <div class="badges">
-      <span class="badge sim">⚠ motor simulado: sin paquetes reales</span>
-      <span class="badge ansi">estética ANSI estilo Metasploit/Aircrack</span>
-      <span class="badge">python3 netspectre.py — 100% stdlib</span>
+<div class="aviso-demo" id="avisoDemo"><p class="ancho">Esto es una demo: la red es inventada y no se escanea nada. <a href="https://github.com/Diaz003/netspectre#empezar">Mira la tuya</a></p></div>
+<header class="barra ancho">
+  <a class="marca" href="https://github.com/Diaz003/netspectre"><img alt="" id="logo">NetSpectre</a>
+  <nav><a href="guide.html">Consola</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
+</header>
+<canvas id="escena" aria-hidden="true"></canvas>
+<main class="ancho">
+  <section class="control">
+    <h1 id="titulo" tabindex="-1">¿Quién hay en tu red?</h1>
+    <p id="resumen" aria-live="polite">Encuentra los aparatos conectados, mira qué tienen abierto y cómo cerrarlo.</p>
+    <div class="progreso" id="progreso" role="progressbar" aria-label="Escaneo" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+    <div class="botones">
+      <button class="boton grande" id="escanear" type="button">Escanear mi red</button>
+      <button class="boton" id="parar" type="button" hidden>Parar</button>
+      <details class="menu" id="guardar" hidden><summary class="boton">Guardar informe</summary><div>
+        <button type="button" data-formato="md">Para leer (.md)</button>
+        <button type="button" data-formato="csv">Para Excel (.csv)</button>
+        <button type="button" data-formato="json">Los datos (.json)</button></div></details>
     </div>
-  </div>
-
-  <div class="term">
-    <div class="bar">
-      <span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span>
-      <span class="t">netspectre — bash — 92×26</span>
-      <button class="btn" id="clearbtn">limpiar</button>
-      <button class="btn" id="demobtn">auto-demo</button>
-    </div>
-    <div id="out"></div>
-    <div class="inrow">
-      <span class="ps" id="ps">netspectre <span class="ctx">(no target)</span> &gt;</span>
-      <input id="cmd" autocomplete="off" spellcheck="false" placeholder="escribe un comando… (help, hosts, ports, status, set, osint, save, exit)" />
-    </div>
-  </div>
-
-  <div class="chips">
-    <button class="chip" data-c="help">help</button>
-    <button class="chip" data-c="set target 192.168.1.0/24">set target 192.168.1.0/24</button>
-    <button class="chip" data-c="hosts">hosts</button>
-    <button class="chip" data-c="ports">ports</button>
-    <button class="chip" data-c="ports 22,80,443">ports 22,80,443</button>
-    <button class="chip" data-c="udp">udp</button>
-    <button class="chip" data-c="fingerprint">fingerprint</button>
-    <button class="chip" data-c="risks">risks</button>
-    <button class="chip" data-c="osint">osint</button>
-    <button class="chip" data-c="profile list">profile list</button>
-    <button class="chip" data-c="status">status</button>
-    <button class="chip" data-c="save">save</button>
-  </div>
-
-  <div class="howto">
-    <h2>▌ CÓMO EJECUTAR LA HERRAMIENTA REAL (terminal)</h2>
-    <p>Esta página es una <b>demo visual simulada</b>. El programa real es <code>netspectre.py</code> en la raíz del repositorio y se ejecuta desde tu terminal:</p>
-    <pre><span class="cm"># 1) abre una terminal en la carpeta del proyecto</span>
-<span class="pr">cd /ruta/a/NetSpectre</span>
-
-<span class="cm"># 2) modo interactivo (REPL estilo Metasploit)</span>
-<span class="pr">python3 netspectre.py</span>
-
-<span class="cm">#    o indica el objetivo desde el inicio:</span>
-<span class="pr">python3 netspectre.py --target 192.168.1.0/24</span>
-
-<span class="cm"># 3) escaneo automático sin menú (hosts + puertos) y sale</span>
-<span class="pr">python3 netspectre.py --plain</span>
-
-<span class="cm"># extras: --no-color · --log eventos.txt · --version</span></pre>
-    <p><b>Comandos dentro del REPL:</b> <code>help</code> · <code>hosts [cidr|ip]</code> · <code>ports [cidr|ip] [rango]</code> · <code>osint</code> · <code>set &lt;opción&gt; &lt;valor&gt;</code> · <code>status</code> · <code>history</code> · <code>save [report.json]</code> · <code>clear</code> · <code>exit</code></p>
-    <p><b>Permisos:</b> el escaneo TCP funciona sin privilegios. Para el barrido ICMP (<code>set ping_sweep on</code>) se necesita <code>sudo</code> (Linux/macOS) o ejecutar como Administrador (Windows).</p>
-    <p><b>⚠ Uso autorizado únicamente:</b> audita solo redes propias o con permiso explícito.</p>
-  </div>
-
-  <div class="foot">NetSpectre demo · <span class="w">solo fines educativos / auditorías autorizadas</span> · el motor real (TCP + ICMP + ARP) vive en netspectre.py</div>
-</div>
-
+    <p class="fallo" id="fallo" role="alert" hidden></p>
+    <details class="ajustes" id="ajustes"><summary>Cambiar la red o los puertos</summary>
+      <form class="campos" id="campos">
+        <div><label for="red">Red</label><input type="text" id="red" list="redes" autocomplete="off" spellcheck="false" autocapitalize="off"><datalist id="redes"></datalist></div>
+        <fieldset><legend>Puertos</legend>
+          <label class="opcion"><input type="radio" name="puertos" value="top100" checked> <span>Los habituales</span></label>
+          <label class="opcion"><input type="radio" name="puertos" value="all"> <span>Todos <small>(tarda mucho)</small></span></label>
+          <label class="opcion"><input type="radio" name="puertos" value="lista"> <span>Los que yo diga</span></label>
+          <input type="text" id="lista" placeholder="22,80,8000-8100" aria-label="Puertos que quieres mirar" autocomplete="off" hidden>
+        </fieldset>
+        <label class="opcion"><input type="checkbox" id="udp"> <span>Mirar también los puertos UDP <small>(tarda más)</small></span></label>
+        <p id="sinWebs" hidden>Para saber qué hay detrás de cada web, instala aiohttp: <code>pip install aiohttp</code></p>
+      </form>
+    </details>
+    <p class="nota" id="permiso">Úsalo solo en redes tuyas o con permiso.</p>
+  </section>
+  <section id="zona" hidden aria-label="Aparatos encontrados">
+    <div class="filtros" id="filtros"></div>
+    <div class="reja" id="reja"><ul class="lista" id="lista-aparatos"></ul></div>
+  </section>
+  <noscript><p>Esta página necesita JavaScript.</p></noscript>
+</main>
 <script>
 "use strict";
-// ---------- paleta ANSI ----------
-const R = "\u001b[0m";
-const COLORS = {
-  red: s => `\u001b[31m${s}${R}`, green: s => `\u001b[32m${s}${R}`,
-  yellow: s => `\u001b[33m${s}${R}`, mag: s => `\u001b[95m${s}${R}`,
-  cyan: s => `\u001b[96m${s}${R}`, gray: s => `\u001b[90m${s}${R}`,
-  white: s => `\u001b[97m${s}${R}`, bold: s => `\u001b[1m${s}${R}`, dim: s => `\u001b[2m${s}${R}`,
-  b_red: s => `\u001b[91m${s}${R}`, b_green: s => `\u001b[92m${s}${R}`,
-  b_yellow: s => `\u001b[93m${s}${R}`, b_blue: s => `\u001b[94m${s}${R}`,
-  b_magenta: s => `\u001b[95m${s}${R}`, b_cyan: s => `\u001b[96m${s}${R}`,
-};
-const plus = COLORS.cyan("[+]"), warn = COLORS.yellow("[!]"), err = COLORS.red("[x]"), okk = COLORS.green("[✓]");
-const C = {
-  mag: "#d857ff", cyan: "#3ddad7", green: "#4ade80", yellow: "#fbbf24",
-  red: "#f87171", gray: "#64748b", white: "#e8f0f8", text: "#c9d6e3", reset: "#c9d6e3",
-  b_red: "#ff6b6b", b_green: "#5dff8f", b_yellow: "#ffd75e", b_blue: "#6ea8ff",
-  b_magenta: "#e07aff", b_cyan: "#67e8f9", mag2: "#c084fc", dim: "#475569", bold: "",
-};
+// ---------- dibujos: cada letra es un píxel ----------
+const COLOR = { k: "#0a0f12", g: "#33424a", G: "#5d727b", l: "#93a8ae", L: "#c9d8da", W: "#f3fffa", m: "#7be3bd", M: "#2f8f74",
+  r: "#ff6f61", y: "#ffc24b", o: "#c9822f", b: "#63b9ec", B: "#234a63", d: "#16303f", v: "#57a85c", V: "#2f6b3d", n: "#2a2f5b", p: "#ffb3ab", s: "#bfeeda", S: "#8fd9bf" };
+const APARATOS = {
+router: `
+................
+..L..........L..
+..l..........l..
+..l..........l..
+..G..........G..
+..G..........G..
+..G..........G..
+..G..........G..
+.GGG........GGG.
+.LLLLLLLLLLLLLL.
+LWWWWWWWWWWWWWWl
+LLLLLLLLLLLLLLLl
+GgggggggggggggG.
+GgmgmgygggbbgggG
+GggggggggggggggG
+.kk..........kk.`,
+movil: `
+....gggggggg....
+...gGGGGGGGGg...
+...gkkkggkkkg...
+...gBBBBBBBBg...
+...gBbbBBBBBg...
+...gBbBBBWWBg...
+...gBBBBBWWBg...
+...gBBBmBBBBg...
+...gBBmmmBBBg...
+...gBmmmmmBBg...
+...gmmmmmmmBg...
+...gMMMMMMMMg...
+...gWkrkykbkg...
+...gWkrkykbkg...
+...gkkkLLkkkg...
+....gggggggg....`,
+ordenador: `
+................
+..gggggggggggg..
+.gkkkkkkkkkkkkg.
+.gkBBBBBBBBBBkg.
+.gkBWWWWBBbbBkg.
+.gkBWWWWBBbBBkg.
+.gkBBBBBBBBBBkg.
+.gkBmmmmmBBBBkg.
+.gkBmmmBBBBBBkg.
+.gkkkkkkkkkkkkg.
+..gggggggggggg..
+.LLLLLLLLLLLLLL.
+.LgLgLgLgLgLgLl.
+LLLgLgLgLgLgLLLl
+LWWWWWllllWWWWWl
+.GGGGGGGGGGGGGG.`,
+impresora: `
+................
+....WWWWWWWW....
+....WllllWWW....
+....WWWWWWWW....
+....WlllllWW....
+..GGGGGGGGGGGG..
+.LLLLLLLLLLLLLL.
+LWWWWWWWWWWmWyWl
+LLLLLLLLLLLLLLLl
+LLLLLLLLLLLLLLLl
+GkkkkkkkkkkkkkkG
+GgWWWWWWWWWWWWgG
+.gWbbbbWllllWWg.
+..WbbbbWllllWW..
+..WbbbbWWWWWWW..
+..WWWWWWWWWWWW..`,
+tele: `
+................
+gggggggggggggggg
+gkkkkkkkkkkkkkkg
+gknnnnnnnnnnnnkg
+gknnnWnnnnyynnkg
+gknnnnnnnyyyynkg
+gknWnnnnnyyyynkg
+gknnnnbnnnyynnkg
+gknnnbbbnnnnnnkg
+gkVnbbbbbnVVnnkg
+gkVVVvvvVVVVVVkg
+gkkkkkkkkkkkkkkg
+gggggggggggggmgg
+......gGGg......
+....gGGGGGGg....
+................`,
+servidor: `
+..LLLLLLLLLLLL..
+.LWWWWWWWWWWWWl.
+.LggggggggggggL.
+.LgGkGGkGGkGggl.
+.LgGkGGkGGkGmgl.
+.LgGkGGkGGkGggl.
+.LgGkGGkGGkGmgl.
+.LgGkGGkGGkGggl.
+.LgGkGGkGGkGygl.
+.LgGkGGkGGkGggl.
+.LgGLGGLGGLGbgl.
+.LgGGGGGGGGGggl.
+.Lggggggggggggl.
+.Llllllllllllll.
+..kk........kk..
+................`,
+placa: `
+................
+................
+................
+..V.V.V.V.V.V...
+.VyVyVyVyVyVyVV.
+VvvvvvvvvvvLLLLV
+VvkkkkvvrvvLlllV
+VvkllkvrrrvLLLLV
+VvkllkvrrrvvvvvV
+VvkkkkvvrvvLLLLV
+VvvvvvvvvvvLlllV
+VvmvvvvvvvvLLLLV
+VvvvvvvvvvvvvvvV
+VLLLVLLVLLVVVVVV
+.lll.ll.ll......
+................`,
+hogar: `
+.....yyyyyy.....
+...yyWWyyyyyy...
+..yyWWyyyyyyyy..
+..yWWyyyyyyyyo..
+..yWyyyyyyyyyo..
+..yyyyyyyyyyyo..
+..yyyoyyyyoyoo..
+...yyyoyyoyyo...
+....yyyooyyo....
+.....yyooyo.....
+.....LLLLLl.....
+.....GGGGGg.....
+.....LLLLLl.....
+.....GGGGGg.....
+......gggg......
+................`,
+camara: `
+................
+.LLLLLLLLLLL....
+LWWWWWWWWWWWl...
+LWWWWWWWWWWWggg.
+LLLLLLLLLLLLgkkg
+LLLLLLLLLLLLkBbk
+LLLLLLLLLLLLkbWk
+LLLLLLLLLLLLkBbk
+lLLLLLLLLrLLgkkg
+.llllllllllllgg.
+......GG........
+......GG........
+......GGG.......
+.......GGG......
+...gggggGGgg....
+...GGGGGGGGG....`,
+consola: `
+................
+................
+................
+..ggg......ggg..
+..LLLLggggLLLL..
+.LWWLLLLLLLLLLl.
+.LLLkLLLLLLLrLl.
+LLLkkkLLLLLyLbLl
+LLLLkLLkkLLLvLLl
+LLLLLLLLLLLLLLLl
+LLLLkkLLLLkkLLLl
+LLLLkkllllkkLLLl
+LLLLl......lLLLl
+LLLl........lLLl
+.ll..........ll.
+................`,
+aparato: `
+................
+.gggggggggggggg.
+gGGGGGGGGGGGGGGg
+gGGGGGGGGGGGGGGg
+gGGGGWWWWWGGGGGg
+gGGGWWGGGWWGGGGg
+gGGGWWGGGWWGGGGg
+gGGGGGGGGWWGGGGg
+gGGGGGGWWWGGGGGg
+gGGGGGGWWGGGGGGg
+gGGGGGGWWGGGGGGg
+gGGGGGGGGGGGGGGg
+gGGGGGGWWGGGGGGg
+gGGGGGGWWGGGGGGg
+gGGGGGGGGGGGGGGg
+.gggggggggggggg.` };
+const FANTASMA = `
+......WWWWWW.......
+....WWWWWWWWWW.....
+...WWWWWWWWWWWs....
+..WWWWWWWWWWWWss...
+..WWWWWWWWWWWWss...
+.WWWWWWkWWWWkWsss..
+.WWWWWkkWWWkkWsss..
+.WWWWWkkWWWkkWsss..
+.WWWWWWWWWWWWWsss..
+.WWWWppWWkWWppsss..
+.WWWWWWWWWWWWWsssS.
+WWWWWWWWWWWWWWsssS.
+WWWWWWWWWWWWWWWsssS
+.WWWWWWWWWWWWWWsssS
+..WWWWWWWWWWWWWssS.
+..WWWWWWWWWWWWWssS.
+..WWWWWWWWWWWWsssS.`;
+const COLA = [`
+..WWWWWWWWWWWWsssS.
+..WWsWWWWsWWWssSS..
+..Ws.sWWs.sWWsS....
+...s..ss...sSS.....`, `
+..WWWWWWWWWWWWsssS.
+...WWWsWWWWsWssS...
+...sWs.sWWs.sWS....
+....s...ss...S.....`];
+const FAROL = `
+..ggg..
+.g...g.
+.ooooo.
+.yWWWy.
+.yWWWy.
+.yWWWy.
+.yyyyy.
+.ooooo.`;
+const SUSTO = `
+rrr
+rrr
+rrr
+rrr
+...
+rrr
+rrr`;
 
-// ---------- motor simulado ----------
-const state = { target: null, portRange: "top100", lastHosts: [], hostsTarget: "", lastResults: {}, lastUdp: {}, lastFingerprints: {}, start: Date.now(),
-  hostTimeout: 0.5, portTimeout: 1.0, workers: 128, portWorkers: 256, udpTimeout: 2.0, udpWorkers: 128, pingSweep: false, ipsScanned: 0, portsTested: 0,
-  profile: null };
+const $ = (s) => document.querySelector(s);
+const REAL = document.documentElement.dataset.modo === "real";
+const QUIETO = matchMedia("(prefers-reduced-motion: reduce)");
+const ANCHA = matchMedia("(min-width: 980px)");
 
-// ---------- perfiles de sesión (localStorage) ----------
-const PROFILE_STORE = "netspectre-profiles";
-function readProfiles() {
-  try { return JSON.parse(localStorage.getItem(PROFILE_STORE) || "{}"); } catch (e) { return {}; }
+/** Crea un elemento. El texto entra siempre como texto: lo que contesta un aparato no es de fiar. */
+function h(tipo, datos = {}, ...hijos) {
+  const e = document.createElement(tipo);
+  for (const [k, v] of Object.entries(datos)) {
+    if (k === "on") for (const [ev, f] of Object.entries(v)) e.addEventListener(ev, f);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...hijos.filter((x) => x != null && x !== false));
+  return e;
 }
-function writeProfiles(p) { localStorage.setItem(PROFILE_STORE, JSON.stringify(p)); }
-function snapshotState() {
-  return { target: state.target, portRange: state.portRange, hostTimeout: state.hostTimeout,
-    portTimeout: state.portTimeout, workers: state.workers, portWorkers: state.portWorkers,
-    udpTimeout: state.udpTimeout, udpWorkers: state.udpWorkers, pingSweep: state.pingSweep };
-}
-function validProfileName(n) { return /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(n); }
+const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-async function cmdProfile(args) {
-  const sub = (args[0] || "list").toLowerCase();
-  const name = args[1] || "";
-  const note = args.slice(2).join(" ");
-  const store = readProfiles();
-  blank();
-  if (sub === "list" || sub === "ls") {
-    const names = Object.keys(store).sort();
-    echo(title(`saved profiles (${names.length})`));
-    if (!names.length) {
-      echo(`  ${warn} no hay perfiles aún — crea uno con: ${COLORS.b_cyan("profile save home")}`);
-    } else {
-      echo(`  ${COLORS.bold("NAME".padEnd(18))} ${COLORS.bold("SAVED".padEnd(21))} TARGET`);
-      echo(`  ${COLORS.gray(RULE)}`);
-      for (const n of names) {
-        const p = store[n];
-        echo(`  ${COLORS.b_cyan(n.padEnd(18))} ${COLORS.gray((p.saved || "").padEnd(21))} ${p.values.target || "(unset)"}`);
-      }
-      echo(`  ${COLORS.gray(RULE)}`);
+// ---------- píxeles ----------
+const filasDe = (t) => t.replace(/^\n/, "").split("\n");
+function estampa(dibujos, tono) {
+  const filas = dibujos.flatMap(filasDe), c = document.createElement("canvas");
+  c.width = Math.max(...filas.map((f) => f.length)); c.height = filas.length;
+  const x = c.getContext("2d");
+  filas.forEach((f, j) => [...f].forEach((p, i) => { if (COLOR[p]) { x.fillStyle = tono || COLOR[p]; x.fillRect(i, j, 1, 1); } }));
+  return c;
+}
+const SPRITE = {}, SOMBRA = {}, ICONO = {};
+for (const [tipo, t] of Object.entries(APARATOS)) { SPRITE[tipo] = estampa([t]); SOMBRA[tipo] = estampa([t], "#0a1114"); ICONO[tipo] = SPRITE[tipo].toDataURL(); }
+const FANTASMAS = COLA.map((c) => estampa([FANTASMA, c])), LUZ = estampa([FAROL]), ADMIRA = estampa([SUSTO]);
+$("#logo").src = FANTASMAS[0].toDataURL();
+
+// ---------- la habitación: el farol ilumina, lo encontrado se queda encendido ----------
+const habitacion = (() => {
+  const lienzo = $("#escena"), x = lienzo.getContext("2d"), ALTO = 64, PASO = 26, SUELO = 46;
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => (n + .5) / 16);
+  const ADORNO = ["router", "movil", "tele", "ordenador", "impresora", "camara", "consola"];
+  const capa = () => { const c = document.createElement("canvas"); return [c, c.getContext("2d", { willReadFrequently: true })]; };
+  const [claro, xc] = capa(), [oscuro, xo] = capa(), [paredC, xpc] = capa(), [paredO, xpo] = capa();
+  let W = 0, cosas = [], estado = null, elegido = "", cuadro = 0, visible = true, reloj = 0;
+  const LUNA = ["..yyy..", ".yyydy.", "yydyyyy", "yyyyydy", "ydyyyyy", ".yyydy.", "..yyy.."];
+  const g = { x: 40, lado: 1 };
+
+  function pared(c, luz) {
+    const t = luz ? { p: "#3b443d", q: "#454f46", z: "#2c332e", m: "#8d6146", M: "#b07c58", n: "#6d4a36", c: "#7b6a55" }
+      : { p: "#15212a", q: "#1a2831", z: "#111b22", m: "#2c2426", M: "#3f302e", n: "#221c1f", c: "#22303a" };
+    const r = (k, a, b, w, hh) => { c.fillStyle = t[k] || k; c.fillRect(a, b, w, hh); };
+    r("p", 0, 0, W, ALTO);
+    for (let j = 3; j < 42; j += 8) for (let i = (j % 16 > 8 ? 0 : 6); i < W; i += 12) { r("q", i, j, 2, 1); r("q", i, j + 1, 1, 1); }
+    for (let v = Math.round(W * .07); v < W - 40; v += 190) {        // ventanas con luna
+      r("c", v - 2, 5, 32, 27); r("#1b2747", v, 7, 28, 23); LUNA.forEach((f, j) => [...f].forEach((p, i) => p !== "." && r(p === "y" ? "#f3e6b4" : "#d6c48a", v + 17 + i, 9 + j, 1, 1)));
+      for (const [a, b] of [[4, 10], [9, 15], [11, 9], [23, 23], [5, 25], [18, 27]]) r("#c9d8ff", v + a, b, 1, 1);
+      r("c", v + 13, 5, 2, 27); r("c", v - 2, 18, 32, 2); r("c", v - 4, 31, 36, 2);
     }
-    echo(COLORS.gray("  * en la demo se guardan en localStorage; en la herramienta real, en ~/.netspectre/profiles/"));
-    blank();
-    return;
+    r("z", 0, 42, W, 4);
+    r("M", 0, SUELO, W, 2); r("m", 0, SUELO + 2, W, ALTO); r("n", 0, SUELO + 8, W, 1);                     // el mueble
+    for (let i = 20; i < W; i += 46) { r("n", i, SUELO + 2, 1, ALTO); r("M", i - 6, SUELO + 11, 2, 3); r("M", i + 5, SUELO + 11, 2, 3); }
   }
-  if (sub === "save") {
-    if (!name) { echo(`  ${err} uso: profile save <nombre> [nota]`); return; }
-    if (!validProfileName(name)) { echo(`  ${err} nombre inválido (1-64: letras, dígitos, ., _, -)`); return; }
-    store[name] = { saved: new Date().toLocaleString(), note, values: snapshotState() };
-    writeProfiles(store);
-    state.profile = name;
-    echo(`  ${okk} perfil ${COLORS.b_yellow(name)} guardado (target=${state.target || "(unset)"})`);
-  } else if (sub === "load" || sub === "use") {
-    if (!name) { echo(`  ${err} uso: profile load <nombre>`); return; }
-    const p = store[name];
-    if (!p) { echo(`  ${err} perfil '${esc(name)}' no encontrado — usa 'profile list'`); return; }
-    const v = p.values;
-    Object.assign(state, {
-      target: v.target ?? state.target, portRange: v.portRange ?? state.portRange,
-      hostTimeout: v.hostTimeout ?? state.hostTimeout, portTimeout: v.portTimeout ?? state.portTimeout,
-      workers: v.workers ?? state.workers, portWorkers: v.portWorkers ?? state.portWorkers,
-      udpTimeout: v.udpTimeout ?? state.udpTimeout, udpWorkers: v.udpWorkers ?? state.udpWorkers,
-      pingSweep: v.pingSweep ?? state.pingSweep,
-    });
-    state.lastHosts = []; state.lastResults = {}; state.lastUdp = {};
-    state.profile = name;
-    echo(`  ${okk} perfil ${COLORS.b_yellow(name)} cargado — target => ${state.target || "(unset)"}`);
-  } else if (sub === "show") {
-    const p = store[name];
-    if (!p) { echo(`  ${err} perfil '${esc(name)}' no encontrado`); return; }
-    echo(title(`profile: ${name}`));
-    echo(`  ${COLORS.gray("saved:")} ${p.saved}    ${COLORS.gray("nota:")} ${p.note || "-"}`);
-    for (const [k, val] of Object.entries(p.values))
-      echo(`  ${COLORS.b_cyan(k.padEnd(14))} ${COLORS.b_yellow(String(val))}`);
-    blank();
-  } else if (sub === "delete" || sub === "rm") {
-    if (!store[name]) { echo(`  ${err} perfil '${esc(name)}' no encontrado`); return; }
-    delete store[name];
-    writeProfiles(store);
-    if (state.profile === name) state.profile = null;
-    echo(`  ${okk} perfil ${COLORS.b_yellow(name)} eliminado`);
-  } else {
-    echo(`  ${err} subcomando desconocido '${esc(sub)}' — usa save, load, list, show o delete`);
+  function mide() {
+    const ancho = lienzo.clientWidth || innerWidth, e = ancho < 620 ? 3 : ancho < 1500 ? 4 : 5;
+    W = Math.ceil(ancho / e);
+    for (const c of [lienzo, claro, oscuro, paredC, paredO]) { c.width = W; c.height = ALTO; }
+    lienzo.style.height = `${ALTO * e}px`;
+    pared(xpc, true); pared(xpo, false); pinta();
   }
-  updatePrompt();
-}
-const NETS = {
-  "192.168.1.0/24": [
-    { ip: "192.168.1.1",   host: "router.local",  mac: "F8:66:C2:11:22:33", vendor: "TP-Link",
-      ports: [[53, "domain", ""], [80, "http", "HTTP/1.1 200 OK (Server: TP-LINK Httpd)"], [443, "https", "(tls)"], [8080, "http-proxy", ""]],
-      udps: [[53, "domain", "dns-response"], [123, "ntp", ""], [137, "netbios-ns", "netbios-response"]],
-      fps: { "80":  { scheme: "http",  service: "TP-Link httpd", conf: 81, server: "TP-LINK Httpd/1.1", title: "TP-Link Router" },
-             "443": { scheme: "https", service: "TP-Link httpd", conf: 74, server: "TP-LINK Httpd/1.1", title: "TP-Link Router" },
-             "8080":{ scheme: "http",  service: "TP-Link httpd", conf: 66, server: "TP-LINK Httpd/1.1", title: "TP-Link Router" } } },
-    { ip: "192.168.1.42",  host: "kali-box.local", mac: "AC:DE:48:AA:BB:CC", vendor: "Apple",
-      ports: [[22, "ssh", "SSH-2.0-OpenSSH_9.6p1"], [80, "http", "HTTP/1.1 200 OK (Server: nginx/1.24.0)"]],
-      fps: { "80": { scheme: "http", service: "nginx", conf: 45, server: "nginx/1.24.0", title: "Welcome to nginx!" } } },
-    { ip: "192.168.1.77",  host: "raspberrypi.local", mac: "DC:A6:32:DE:AD:01", vendor: "Raspberry Pi",
-      ports: [[22, "ssh", "SSH-2.0-OpenSSH_9.2p1"], [445, "microsoft-ds", ""], [8000, "http-alt", "HTTP/1.1 200 OK (Server: Python/3.11)"], [5900, "vnc", "RFB 003.008"]],
-      udps: [[5353, "mdns", "mdns-response (2 answer(s))"]],
-      fps: { "8000": { scheme: "http", service: "Python http.server", conf: 38, server: "Python/3.11 SimpleHTTP", title: "Directory listing" } } },
-    { ip: "192.168.1.101", host: "printer.local", mac: "00:17:88:5E:C0:DE", vendor: "Signify (Philips Hue)",
-      ports: [[80, "http", "HTTP/1.1 200 OK (Server: Boa/0.94)"], [631, "ipp", ""]],
-      fps: { "80": { scheme: "http", service: "Boa httpd (printer panel)", conf: 70, server: "Boa/0.94", title: "Printer Admin" } } },
-    { ip: "192.168.1.150", host: "nas.local", mac: "00:E0:4C:0F:F1:CE", vendor: "Realtek",
-      ports: [[139, "netbios-ssn", ""], [445, "microsoft-ds", ""], [443, "https", "(tls)"], [5000, "upnp", "HTTP/1.1 200 OK (Server: Synology)"], [5001, "unknown", ""]],
-      fps: { "443": { scheme: "https", service: "Synology DSM", conf: 88, server: "Synology/7.1", title: "Synology DiskStation" },
-             "5000":{ scheme: "http",  service: "Synology DSM", conf: 84, server: "Synology/7.1", title: "DSM login" } } },
-  ],
-};
-NETS["127.0.0.1/32"] = [{ ip: "127.0.0.1", host: "localhost", mac: "", vendor: "", ports: [], udps: [] }];
-const ALL_HOSTS = Object.values(NETS).flat();
-const HTTP_FP = [80, 443, 8080, 8443, 81, 8000, 8008, 8081, 8888, 9000];
-const TOP_TCP_COUNT = 65;    // len(TOP_PORTS) en netspectre.py
-
-function ipToInt(ip) { return ip.split(".").reduce((n, o) => n * 256 + +o, 0); }
-function cidrRange(t) {            // [primera, última, prefijo] como enteros
-  const [ip, bits] = t.split("/");
-  const n = bits === undefined ? 32 : +bits;
-  const size = 2 ** (32 - n);
-  const lo = Math.floor(ipToInt(ip) / size) * size;
-  return [lo, lo + size - 1, n];
-}
-function netKey(t) { const [lo, , n] = cidrRange(t); return `${lo}/${n}`; }
-function hostCount(t) { const [lo, hi, n] = cidrRange(t); return n >= 31 ? hi - lo + 1 : hi - lo - 1; }
-// hosts simulados dentro del objetivo (IP suelta o CIDR); null si no toca ninguna red simulada
-function hostsOf(target) {
-  if (target === "localhost") target = "127.0.0.1";
-  const [lo, hi] = cidrRange(target);
-  let touched = false, found = [];
-  for (const [net, hosts] of Object.entries(NETS)) {
-    const [nlo, nhi] = cidrRange(net);
-    if (hi < nlo || lo > nhi) continue;
-    touched = true;
-    found = found.concat(hosts.filter(h => { const v = ipToInt(h.ip); return v >= lo && v <= hi; }));
+  /** Pone en el mueble lo que hay en la lista; antes de escanear, siluetas de adorno. */
+  function coloca(nuevo, ip) {
+    estado = nuevo; elegido = ip;
+    const lista = nuevo.equipos.length ? nuevo.equipos.map((q) => ({ id: q.ip, tipo: q.tipo, ve: true, mal: peor(q) === "high" }))
+      : ADORNO.slice(0, Math.max(3, Math.floor((W - 20) / PASO) - 1)).map((t) => ({ id: t, tipo: t, ve: false, mal: false }));
+    const antes = new Map(cosas.map((k) => [k.id, k.x]));
+    const mundo = lista.length * PASO;
+    cosas = lista.map((k, i) => { const meta = (W - mundo) / 2 + i * PASO + 5; return { ...k, meta, x: antes.get(k.id) ?? meta }; });
+    if (QUIETO.matches) pinta();
   }
-  return touched ? found : null;
-}
-function inSpec(port, spec) {
-  if (spec === "top100" || spec === "all") return true;
-  return spec.split(",").some(part => {
-    const [a, b] = part.split("-").map(Number);
-    return b === undefined ? port === a : port >= a && port <= b;
+  function destino() {
+    const n = cosas.length, parte = estado && estado.total ? estado.hecho / estado.total : 0, fase = estado?.fase;
+    if (!n || fase === "inicio") return W / 2 + Math.sin(cuadro / 50) * Math.min(W * .4, 150);
+    if (fase === "equipos") return 10 + parte * (W - 20);
+    if (["puertos", "udp", "webs"].includes(fase)) return cosas[Math.min(n - 1, Math.floor(parte * n))].meta + 8;
+    const k = cosas.find((c) => c.id === elegido) || cosas.find((c) => c.mal) || cosas[n >> 1];
+    return k.meta + 8;
+  }
+  /** Dibuja un aparato entero o con parte de sus píxeles, según lo cerca que esté del borde. */
+  function tenue(c, sprite, px, cuanto) {
+    if (cuanto >= 1) { c.drawImage(sprite, px, SUELO - 16); return; }
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) if (cuanto > BAYER[(j & 3) * 4 + (i & 3)]) c.drawImage(sprite, i, j, 1, 1, px + i, SUELO - 16 + j, 1, 1);
+  }
+  function pinta() {
+    if (!W) return;
+    const meta = destino(), quieto = QUIETO.matches;
+    if (quieto) g.x = meta;
+    else { const d = meta - g.x; g.x += Math.max(-4, Math.min(4, d * .14)); if (Math.abs(d) > 3) g.lado = d > 0 ? 1 : -1; }
+    // si no caben todos en el mueble, la vista acompaña al fantasma
+    const mundo = cosas.length * PASO, sobra = Math.max(0, (mundo + 16 - W) / 2);
+    const camara = Math.max(-sobra, Math.min(sobra, g.x - W / 2));
+    xc.drawImage(paredC, 0, 0); xo.drawImage(paredO, 0, 0);
+    for (const k of cosas) {
+      k.x = quieto ? k.meta : k.x + (k.meta - k.x) * .25;
+      const px = Math.round(k.x - camara), borde = sobra ? Math.min(px, W - 16 - px) / 14 : 1;   // en los lados se desvanecen enteros, nunca a medias
+      k.px = px; k.cerca = borde >= 1;
+      if (borde <= 0) continue;
+      tenue(xc, SPRITE[k.tipo], px, borde); tenue(xo, k.ve ? SPRITE[k.tipo] : SOMBRA[k.tipo], px, borde);
+    }
+    const gx = Math.round(g.x - camara), gy = quieto ? 4 : Math.round(4 + Math.sin(cuadro / 6) * 2);
+    const fx = gx + g.lado * 10, fy = gy + 19, R = 34 + (quieto ? 0 : Math.sin(cuadro / 4) * 1.5);
+    const a = xc.getImageData(0, 0, W, ALTO), b = xo.getImageData(0, 0, W, ALTO), pa = new Uint32Array(a.data.buffer), pb = new Uint32Array(b.data.buffer);
+    const izq = Math.max(0, Math.floor(fx - R)), der = Math.min(W, Math.ceil(fx + R));
+    for (let j = 0; j < ALTO; j++) for (let i = izq; i < der; i++) {
+      const luz = (1 - Math.hypot(i - fx, j - fy) / R) * 1.9;
+      if (luz > BAYER[(j & 3) * 4 + (i & 3)]) pb[j * W + i] = pa[j * W + i];
+    }
+    x.putImageData(b, 0, 0);
+    for (const k of cosas) if (k.mal && k.cerca && (quieto || cuadro % 20 < 15)) x.drawImage(ADMIRA, k.px + 7, SUELO - 25);
+    const f = FANTASMAS[quieto ? 0 : (cuadro >> 2) & 1];
+    x.save();
+    if (g.lado < 0) { x.translate(gx * 2, 0); x.scale(-1, 1); }
+    x.drawImage(f, gx - 10, gy - 2);
+    if (!quieto && cuadro % 46 < 2) { x.fillStyle = COLOR.W; x.fillRect(gx - 4, gy + 3, 2, 3); x.fillRect(gx + 1, gy + 3, 2, 3); }   // parpadea
+    x.drawImage(LUZ, gx + 7, gy + 15);
+    x.restore();
+  }
+  function anda() { clearInterval(reloj); if (visible && !QUIETO.matches && !document.hidden) reloj = setInterval(() => { cuadro++; pinta(); }, 80); else pinta(); }
+  new IntersectionObserver((v) => { visible = v[0].isIntersecting; anda(); }).observe(lienzo);
+  document.addEventListener("visibilitychange", anda); QUIETO.addEventListener("change", anda);
+  let ancho = 0; new ResizeObserver(() => { if (lienzo.clientWidth !== ancho) { ancho = lienzo.clientWidth; requestAnimationFrame(() => { mide(); if (estado) coloca(estado, elegido); }); } }).observe(lienzo);
+  lienzo.addEventListener("click", (ev) => {
+    const caja = lienzo.getBoundingClientRect(), px = (ev.clientX - caja.left) / caja.width * W;
+    const k = cosas.find((c) => c.ve && c.cerca && px >= c.px - 3 && px <= c.px + 19);
+    if (k) elige(k.id, true);
   });
-}
-function specSize(spec, top) {
-  if (spec === "top100") return top;
-  if (spec === "all") return 65535;
-  return spec.split(",").reduce((n, part) => {
-    const [a, b] = part.split("-").map(Number);
-    return n + (b === undefined ? 1 : b - a + 1);
-  }, 0);
-}
-function expandSpec(spec) {
-  const out = [];
-  for (const part of spec.split(",")) {
-    const [a, b] = part.split("-").map(Number);
-    for (let p = a; p <= (b === undefined ? a : b) && out.length < 1000; p++) out.push(p);
-  }
-  return out;
-}
-// como el _live_ips() real: un CIDR reutiliza la lista de 'hosts' solo si es de esa red
-async function liveIps(target) {
-  if (!target.includes("/")) return [target];
-  if (state.hostsTarget !== netKey(target)) {
-    echo(`  ${warn} no hay lista de hosts en memoria para ${target} — ejecutando el descubrimiento primero`);
-    await cmdHosts([target]);
-  }
-  return state.lastHosts.map(h => h.ip);
-}
-const NOT_SIMULATED = () => echo(`  ${err} la demo solo simula ${COLORS.cyan("192.168.1.0/24")} y ${COLORS.cyan("127.0.0.1")} — herramienta real: ${COLORS.cyan("python3 netspectre.py")}`);
-function resolvePorts(spec) {
-  const s = (spec || "").trim().toLowerCase();
-  if (!s || s === "top100" || s === "top" || s === "default") return "top100";
-  if (s === "all" || s === "1-65535") return "all";
-  if (!/^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*$/.test(s)) return null;
-  return s;
-}
-function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
-function isIPorCIDR(t) {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(\/(\d{1,2}))?$/.exec(t);
-  if (!m) return false;
-  if (m[5]) { const n = +m[6]; if (n < 8 || n > 32) return false; }
-  return m.slice(1, 5).every(x => +x <= 255);
-}
-function looksLikePortSpec(t) {
-  const s = t.trim().toLowerCase();
-  if (["top100", "top", "default", "all", "1-65535"].includes(s)) return true;
-  return /^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*$/.test(s);
-}
-const RULE = "─".repeat(76);
-// catálogo de riesgo (espejo del RISK_PORTS de netspectre.py)
-const RISK = {
-  23:   ["high", "telnet"], 5555: ["high", "adb"], 6379: ["high", "redis"],
-  11211:["high", "memcached"], 2375: ["high", "docker"], 3389: ["high", "rdp"],  5900: ["high", "vnc"], 5901: ["high", "vnc"], 445: ["high", "smb"], 623: ["high", "ipmi"],
-  69: ["high", "tftp"],
-  21: ["medium", "ftp"], 139: ["medium", "netbios"], 161: ["medium", "snmp"],
-  1433: ["medium", "mssql"], 3306: ["medium", "mysql"], 5432: ["medium", "postgresql"],
-  2049: ["medium", "nfs"], 5000: ["medium", "upnp"], 6443: ["medium", "k8s-api"],
-  9200: ["medium", "elasticsearch"],
-  // UDP (espejo de UDP_RISK)
-  123: ["medium", "ntp"], 137: ["medium", "netbios"], 138: ["medium", "netbios"],
-  162: ["medium", "snmp"], 514: ["medium", "syslog"], 1900: ["medium", "ssdp"],
-  5060: ["medium", "sip"],
-};
-function badge(port) {
-  const r = RISK[port];
-  if (!r) return "";
-  return r[0] === "high" ? COLORS.b_red(`[RISK:${r[1]}]`) : COLORS.yellow(`[warn:${r[1]}]`);
-}
-// el relleno se calcula sobre el texto visible, no sobre los códigos de color
-function badgePadded(port, n) {
-  const r = RISK[port];
-  if (!r) return " ".repeat(n);
-  const txt = (r[0] === "high" ? `[RISK:${r[1]}]` : `[warn:${r[1]}]`).padEnd(n);
-  return r[0] === "high" ? COLORS.b_red(txt) : COLORS.yellow(txt);
-}
-function riskCol(port) {
-  return RISK[port] ? badgePadded(port, 16) : COLORS.gray("-".padEnd(16));
-}
-function title(t) { const inner = ` ${t.toUpperCase()} `; return COLORS.bold(COLORS.cyan(`┌${inner.padStart(Math.floor((76 + inner.length) / 2), "─").padEnd(76, "─")}┐`)); }
+  return { coloca };
+})();
 
-// ---------- render ----------
-const out = document.getElementById("out");
-const input = document.getElementById("cmd");
-const psEl = document.getElementById("ps");
-function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-function ansiToHtml(text) {
-  let open = 0;
-  return esc(text).replace(/\u001b\[(\d+)m/g, (_, code) => {
-    switch (code) {
-      case "31": open++; return `<span style="color:${C.red}">`;
-      case "32": open++; return `<span style="color:${C.green}">`;
-      case "33": open++; return `<span style="color:${C.yellow}">`;
-      case "90": open++; return `<span style="color:${C.gray}">`;
-      case "91": open++; return `<span style="color:${C.b_red}">`;
-      case "92": open++; return `<span style="color:${C.b_green}">`;
-      case "93": open++; return `<span style="color:${C.b_yellow}">`;
-      case "94": open++; return `<span style="color:${C.b_blue}">`;
-      case "95": open++; return `<span style="color:${C.b_magenta}">`;
-      case "96": open++; return `<span style="color:${C.b_cyan}">`;
-      case "97": open++; return `<span style="color:${C.white}">`;
-      case "1": open++; return `<span style="color:${C.white};font-weight:700">`;
-      case "2": open++; return `<span style="color:${C.dim}">`;
-      case "0": { const close = "</span>".repeat(open); open = 0; return close; }
-      default: return "";
-    }
-  }) + "</span>".repeat(open);
-}
-function println(html) { const d = document.createElement("div"); d.innerHTML = html; out.appendChild(d); out.scrollTop = out.scrollHeight; }
-function echo(text) { println(ansiToHtml(text)); }
-function blank() { println("&nbsp;"); }
-function updatePrompt() {
-  let ctx = state.target ? (state.portRange !== "top100" ? `${state.target}:ports=${state.portRange}` : state.target) : "no target";
-  if (state.profile) ctx += `@${state.profile}`;
-  psEl.innerHTML = `netspectre <span class="ctx">(${esc(ctx)})</span> &gt;`;
-}
-function uptime() {
-  const s = Math.floor((Date.now() - state.start) / 1000);
-  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(x => String(x).padStart(2, "0")).join(":");
-}
-async function typeLine(line, speed = 14) {
-  echo(line);
-  await sleep(speed);
-}
-
-// ---------- banner ----------
-const BANNER =
-`   _   _ _____ _____ ____  ____  _____ ____ _____ ____  _____
-  | \\ | | ____|_   _/ ___||  _ \\| ____/ ___|_   _|  _ \\| ____|
-  |  \\| |  _|   | | \\___ \\| |_) |  _|| |     | | | |_) |  _|
-  | |\\  | |___  | |  ___) |  __/| |__| |___  | | |  _ <| |___
-  |_| \\_|_____| |_| |____/|_|   |_____\\____| |_| |_| \\_\\_____|`;
-function drawBanner() {
-  echo(COLORS.cyan(BANNER));
-  echo(`        ${COLORS.bold(COLORS.mag("NetSpectre"))} ${COLORS.gray("v2.0.1")}  ${COLORS.dim("~")}  ${COLORS.gray("local network auditing toolkit")}`);
-  blank();
-  echo(`  ${warn} ${COLORS.yellow("Authorized-use only: audit networks you own or are permitted to test.")}`);
-  blank();
-  echo(`  ${plus} sesión iniciada — ${new Date().toLocaleString()}`);
-  echo(`  ${plus} esta demo usa un ${COLORS.yellow("motor simulado")} — la herramienta real es ${COLORS.cyan("python3 netspectre.py")}`);
-  blank();
-  echo(COLORS.gray("  escribe 'help' para ver los comandos · pulsa 'auto-demo' para un recorrido guiado."));
-  blank();
-}
-
-// ---------- comandos ----------
-async function cmdHelp(args) {
-  blank();
-  if (args[0]) {
-    echo(`  ${plus} sin detalle extendido en la demo — consulta 'help' o el README.`);
-    blank(); return;
-  }
-  echo(title("core commands"));
-  echo(`  ${COLORS.bold(COLORS.b_blue("CORE"))}`);
-  echo(`    ${COLORS.b_cyan("help")}        muestra esta ayuda${COLORS.gray(" (?, h)")}`);
-  echo(`    ${COLORS.b_cyan("status")}      resumen de sesión y estadísticas${COLORS.gray(" (st, info)")}`);
-  echo(`    ${COLORS.b_cyan("exit")}        salir de NetSpectre${COLORS.gray(" (quit, q)")}`);
-  echo(`  ${COLORS.bold(COLORS.b_blue("DISCOVERY & AUDIT"))}`);
-  echo(`    ${COLORS.b_cyan("hosts")}       descubre hosts activos en una subred${COLORS.gray(" (scan, sweep)")}`);
-  echo(`    ${COLORS.b_cyan("ports")}       audita puertos TCP abiertos${COLORS.gray(" (portscan, audit)")}`);
-  echo(`    ${COLORS.b_cyan("udp")}         audita puertos de servicio UDP comunes${COLORS.gray(" (udpscan)")}`);
-  echo(`    ${COLORS.b_cyan("fingerprint")} identifica servicios HTTP (motor async v2.0)${COLORS.gray(" (fp)")}`);
-  echo(`    ${COLORS.b_cyan("risks")}      hallazgos de riesgo de la última auditoría${COLORS.gray(" (risk, vulns)")}`);
-  echo(`    ${COLORS.b_cyan("osint")}       intel local: host, ruta de salida y caché ARP${COLORS.gray(" (arp)")}`);
-  echo(`  ${COLORS.bold(COLORS.b_blue("CONFIGURATION"))}`);
-  echo(`    ${COLORS.b_cyan("set")}         ver o cambiar opciones de sesión${COLORS.gray(" (config)")}`);
-  echo(`    ${COLORS.b_cyan("profile")}     guardar/cargar configuraciones entre sesiones${COLORS.gray(" (pf)")}`);
-  echo(`  ${COLORS.bold(COLORS.b_blue("OUTPUT & HISTORY"))}`);
-  echo(`    ${COLORS.b_cyan("history")}     historial de comandos${COLORS.gray(" (hist)")}`);
-  echo(`    ${COLORS.b_cyan("save")}        exporta resultados a un informe JSON${COLORS.gray(" (report, export)")}`);
-  echo(`    ${COLORS.b_cyan("clear")}       limpia la pantalla${COLORS.gray(" (cls)")}`);
-  blank();
-  echo(COLORS.gray("  * en la herramienta real también tienes 'clear' y 'set ping_sweep on' (requiere root)."));
-  blank();
-}
-
-async function cmdSet(args) {
-  if (!args.length) {
-    blank();
-    echo(title("session options"));
-    echo(`  ${COLORS.bold("OPTION".padEnd(14))} ${COLORS.bold("VALUE".padEnd(20))} DESCRIPTION`);
-    echo(`  ${COLORS.gray(RULE)}`);
-    echo(`  ${COLORS.b_cyan("target".padEnd(14))} ${COLORS.b_yellow((state.target || "(unset)").padEnd(20))} CIDR / IP a auditar`);
-    echo(`  ${COLORS.b_cyan("port_range".padEnd(14))} ${COLORS.b_yellow(state.portRange.padEnd(20))} top100, all, 22,80,443 o 1000-2000`);
-    echo(`  ${COLORS.b_cyan("host_timeout".padEnd(14))} ${COLORS.b_yellow("0.5s".padEnd(20))} timeout por sonda (descubrimiento)`);
-    echo(`  ${COLORS.b_cyan("port_timeout".padEnd(14))} ${COLORS.b_yellow("1.0s".padEnd(20))} timeout por sonda (puertos)`);
-    echo(`  ${COLORS.b_cyan("workers".padEnd(14))} ${COLORS.b_yellow("128".padEnd(20))} hilos para descubrimiento`);
-    echo(`  ${COLORS.b_cyan("port_workers".padEnd(14))} ${COLORS.b_yellow("256".padEnd(20))} hilos para auditoría de puertos`);
-    echo(`  ${COLORS.b_cyan("ping_sweep".padEnd(14))} ${COLORS.b_yellow("off".padEnd(20))} barrido ICMP previo (root/admin)`);
-    echo(`  ${COLORS.gray(RULE)}`);
-    blank();
-    return;
-  }
-  const key = args[0].toLowerCase(), val = args.slice(1).join(" ");
-  if (key === "target") {
-    if (!isIPorCIDR(val)) { echo(`  ${err} objetivo inválido: '${esc(val)}' — usa una IP o CIDR (ej. 192.168.1.0/24)`); return; }
-    state.target = val;
-    echo(`  ${okk} ${COLORS.green("target => " + val)}`);
-  } else if (key === "port_range") {
-    const p = resolvePorts(val);
-    if (p === null) { echo(`  ${err} rango inválido: '${esc(val)}'`); return; }
-    state.portRange = p;
-    echo(`  ${okk} ${COLORS.green("port_range => " + p)}`);
-  } else if (key === "ping_sweep") {
-    const on = ["on", "true", "1", "yes"].includes(val.toLowerCase());
-    state.pingSweep = on;
-    echo(`  ${okk} ${COLORS.green("ping_sweep => " + (on ? "on" : "off"))}`);
-    if (on) echo(`  ${warn} en la herramienta real, el ICMP crudo requiere root/Administrator.`);
-  } else {
-    echo(`  ${err} opción desconocida: '${esc(key)}' — escribe 'set' para listar.`);
-  }
-}
-
-async function cmdHosts(args) {
-  const target = args[0] || state.target;
-  if (!target) { echo(`  ${err} sin objetivo — usa: hosts <cidr|ip>  (o 'set target <cidr>')`); return; }
-  if (!isIPorCIDR(target)) { echo(`  ${err} objetivo inválido: '${esc(target)}'`); return; }
-  const table = hostsOf(target);
-  const total = hostCount(target);
-  blank();
-  echo(`  ${plus} sondeando ${total} host(s) en ${COLORS.white(target)} (sondas tcp + caché arp)...`);
-  echo(`  ${plus} workers=${state.workers} timeout=${state.hostTimeout}s ping-sweep=${state.pingSweep ? "on" : "off"}`);
-  blank();
-  await sleep(350);
-  state.ipsScanned += total;
-  if (!table) {
-    NOT_SIMULATED();
-    blank(); return;
-  }
-  for (const h of table) {
-    const extras = [h.host, h.mac + (h.vendor ? ` (${h.vendor})` : "")].filter(Boolean).join(" · ");
-    echo(`  ${okk} ${COLORS.white(h.ip.padEnd(16))} ${COLORS.b_green("up")}${extras ? " " + COLORS.gray("— " + extras) : ""}`);
-    await sleep(160);
-  }
-  echo(`  ${plus} escaneo completado — ${COLORS.b_green(String(table.length))} host(s) activos de ${total}`);
-  state.lastHosts = table;
-  state.hostsTarget = netKey(target);
-  if (!table.length) {
-    echo(`  ${warn} ningún host responde — prueba 'set ping_sweep on', sube los timeouts o revisa la subred`);
-    blank(); return;
-  }
-  blank();
-  echo(title(`active hosts (${table.length})`));
-  echo(`  ${COLORS.bold("IP".padEnd(17))} ${COLORS.bold("STATE".padEnd(7))} ${COLORS.bold("HOSTNAME".padEnd(22))} ${COLORS.bold("MAC".padEnd(19))} VENDOR`);
-  echo(`  ${COLORS.gray(RULE)}`);
-  for (const h of table)
-    echo(`  ${h.ip.padEnd(17)} ${COLORS.b_green("up".padEnd(7))} ${h.host.padEnd(22)} ${COLORS.gray(h.mac.padEnd(19))} ${h.vendor}`);
-  echo(`  ${COLORS.gray(RULE)}`);
-  blank();
-}
-
-async function cmdPorts(args) {
-  let target = "", rangeArg = "";
-  for (const a of args) {
-    if (!target && !looksLikePortSpec(a)) target = a;
-    else if (!rangeArg) rangeArg = a;
-  }
-  if (!target) target = state.target;
-  if (!target) { echo(`  ${err} sin objetivo — usa: ports <cidr|ip> [rango]`); return; }
-  if (!isIPorCIDR(target)) { echo(`  ${err} objetivo inválido: '${esc(target)}'`); return; }
-  if (rangeArg) { const p = resolvePorts(rangeArg); if (p === null) { echo(`  ${err} rango inválido`); return; } state.portRange = p; }
-  if (!hostsOf(target)) { NOT_SIMULATED(); return; }
-  if (target.includes("/")) state.target = target;
-  const ips = await liveIps(target);
-  if (!ips.length) { echo(`  ${warn} no hay objetivos que auditar`); return; }
-  const nPorts = specSize(state.portRange, TOP_TCP_COUNT);
-  blank();
-  echo(`  ${plus} auditando ${ips.length} host(s) × ${nPorts} puerto(s) = ${COLORS.white(String(ips.length * nPorts))} sondas (workers=${state.portWorkers}, timeout=${state.portTimeout}s)`);
-  blank();
-  const found = [];
-  for (const ip of ips) {
-    const h = ALL_HOSTS.find(x => x.ip === ip);
-    if (!h) continue;
-    for (const [port, svc, banner] of h.ports.filter(([p]) => inSpec(p, state.portRange))) {
-      state.portsTested++;
-      found.push({ ip, port, svc, banner, risk: RISK[port] ? RISK[port][1] : "", level: RISK[port] ? RISK[port][0] : "" });
-      const b = badge(port);
-      echo(`  ${okk} ${COLORS.white(ip.padEnd(16))} ${COLORS.b_cyan((port + "/tcp").padEnd(10))} ${COLORS.mag(svc.padEnd(14))}${b ? " " + b : ""} ${banner ? COLORS.gray(banner.slice(0, 40)) : ""}`);
-      await sleep(110);
-    }
-  }
-  echo(`  ${plus} auditoría completada — ${COLORS.b_cyan(String(found.length))} puerto(s) abierto(s) en ${ips.length} host(s)`);
-  blank();
-  if (found.length) {
-    echo(title("open port matrix"));
-    echo(`  ${COLORS.bold("HOST".padEnd(17))} ${COLORS.bold("PORT/PROTO".padEnd(12))} ${COLORS.bold("SERVICE".padEnd(16))} ${COLORS.bold("RISK".padEnd(16))} BANNER`);
-    echo(`  ${COLORS.gray(RULE)}`);
-    for (const f of found)
-      echo(`  ${f.ip.padEnd(17)} ${(f.port + "/tcp").padEnd(12)} ${f.svc.padEnd(16)} ${riskCol(f.port)} ${COLORS.gray(f.banner.slice(0, 38))}`);
-    echo(`  ${COLORS.gray(RULE)}`);
-    const risky = found.filter(f => f.level);
-    if (risky.length) {
-      const high = risky.filter(f => f.level === "high").length;
-      echo(`\n  ${COLORS.yellow("[!]")} ${risky.length} exposición(es) de riesgo: ${COLORS.b_red(String(high) + " high")}, ${COLORS.yellow(String(risky.length - high) + " medium")}`);
-      for (const f of risky.slice(0, 8))
-        echo(`      ${badgePadded(f.port, 18)} ${f.ip.padEnd(15)} ${(f.port + "/tcp").padEnd(10)} ${f.svc.padEnd(14)} ${COLORS.gray("revisar exposición y credenciales")}`);
-    }
-    blank();
-  }
-  if (!found.length) echo(`  ${warn} ningún puerto abierto en el rango ${state.portRange}`);
-  state.lastResults = {};
-  for (const ip of ips) state.lastResults[ip] = [];
-  for (const f of found)
-    state.lastResults[f.ip].push({ port: f.port, service: f.svc, banner: f.banner, risk: f.risk, risk_level: f.level });
-}
-
-// v2.0: fingerprint HTTP simulado (mismas capas que el motor real)
-async function cmdFingerprint(args) {
-  let pairs = [];
-  if (args.length) {
-    const target = args[0];
-    if (!isIPorCIDR(target)) { echo(`  ${err} objetivo inválido: '${esc(target)}'`); return; }
-    if (!hostsOf(target)) { NOT_SIMULATED(); return; }
-    let plist;
-    if (args[1]) {
-      const spec = resolvePorts(args[1]);
-      if (spec === null) { echo(`  ${err} rango inválido: '${esc(args[1])}'`); return; }
-      plist = spec === "top100" || spec === "all" ? HTTP_FP : expandSpec(spec);
-    } else {
-      plist = HTTP_FP.filter(p => inSpec(p, state.portRange));
-      if (!plist.length) plist = [80, 443, 8080];
-    }
-    const ips = await liveIps(target);
-    if (!ips.length) { echo(`  ${warn} no hay hosts vivos que huellar`); return; }
-    pairs = ips.flatMap(ip => plist.map(p => [ip, p]));
-  } else {
-    for (const [ip, ports] of Object.entries(state.lastResults))
-      for (const p of ports)
-        if (p.service.toLowerCase().includes("http") || HTTP_FP.includes(p.port)) pairs.push([ip, p.port]);
-    if (!pairs.length && state.lastHosts.length) {
-      echo(`  ${warn} no hay auditoría de puertos en memoria — sondeando puertos web (80, 443, 8080) en ${state.lastHosts.length} host(s) descubierto(s)`);
-      pairs = state.lastHosts.flatMap(h => [[h.ip, 80], [h.ip, 443], [h.ip, 8080]]);
-    }
-    if (!pairs.length) {
-      echo(`  ${err} no hay hosts ni puertos HTTP en memoria — ejecuta 'hosts' o 'ports', o usa: fingerprint <cidr|ip> [rango]`);
-      return;
-    }
-  }
-  if (pairs.length > 200) {
-    echo(`  ${warn} ${pairs.length} endpoints pedidos — se huellan los 200 primeros (acota el objetivo o los puertos)`);
-    pairs = pairs.slice(0, 200);
-  }
-  blank();
-  echo(`  ${plus} huellando ${pairs.length} endpoint(s) HTTP asíncronamente (motor v2.0)…`);
-  blank();
-  const rows = [];
-  for (const [ip, port] of pairs) {
-    const h = ALL_HOSTS.find(x => x.ip === ip);
-    const fp = h && h.fps ? h.fps[String(port)] : null;
-    if (fp) {
-      rows.push({ ip, port, ...fp });
-      state.lastFingerprints[`${ip}:${port}`] = fp;
-      const col = fp.conf >= 60 ? COLORS.b_green : (fp.conf >= 30 ? COLORS.yellow : COLORS.gray);
-      echo(`  ${okk} ${ip.padEnd(16)} ${String(port).padEnd(7)} ${col(`${fp.service} [${fp.conf}%]`.padEnd(30))} ${COLORS.gray(fp.server)}${fp.title ? " · " + fp.title : ""}`);
-    } else {
-      echo(`  ${err} ${ip.padEnd(16)} ${String(port).padEnd(7)} ${"— error —".padEnd(30)} ${COLORS.gray("sin respuesta HTTP (cerrado o no-web)")}`);
-    }
-    await sleep(160);
-  }
-  blank();
-  echo(`  ${okk} ${rows.length}/${pairs.length} endpoint(s) huellado(s) — en memoria (exporta con 'save')`);
-  echo(COLORS.gray("  [·] confianza = cabeceras (45) + HTML (40) + estado/rutas (15); 'risks' ahora marca paneles admin expuestos"));
-  blank();
-}
-
-function collectFindings() {
-  const rows = [];
-  for (const [ip, ports] of Object.entries(state.lastResults))
-    for (const p of ports)
-      if (p.risk_level)
-        rows.push({ ip, port: p.port, proto: "tcp", service: p.service, level: p.risk_level, tag: p.risk, detail: p.banner });
-  // v2.0: hallazgos desde fingerprints (paneles admin expuestos)
-  for (const [key, fp] of Object.entries(state.lastFingerprints)) {
-    if (!fp || fp.error) continue;
-    const blob = `${fp.service || ""} ${fp.title || ""}`;
-    let hit = null;
-    if (/hnap|d-link/i.test(blob)) hit = ["high", "web-hnap", "interfaz HNAP expuesta: vectores de takeover sin auth"];
-    else if (/luci|openwrt/i.test(blob)) hit = ["medium", "web-luci", "panel de administración LuCI (OpenWrt) expuesto en la LAN"];
-    else if (/webfig|routeros|mikrotik/i.test(blob)) hit = ["medium", "web-webfig", "interfaz WebFig/RouterOS expuesta en la LAN"];
-    else if (fp.scheme === "http" && /admin|router|gateway|login|management|panel/i.test(fp.title || ""))
-      hit = ["medium", "web-plain-http", "interfaz de gestión HTTP sin TLS en la LAN"];
-    if (hit) {
-      const cut = key.lastIndexOf(":");               // JS no tiene rsplit: "ip:puerto"
-      const ip = key.slice(0, cut), port = key.slice(cut + 1);
-      rows.push({ ip, port: +port, proto: "tcp", service: fp.service || "http", level: hit[0], tag: hit[1], detail: hit[2] });
-    }
-  }
-  for (const [ip, lst] of Object.entries(state.lastUdp))
-    for (const r of lst)
-      if (r.risk_level && r.state === "open")
-        rows.push({ ip, port: r.port, proto: "udp", service: r.service, level: r.risk_level, tag: r.risk, detail: r.response });
-  rows.sort((a, b) => (a.level === "high" ? 0 : 1) - (b.level === "high" ? 0 : 1)
-    || a.ip.split(".").reduce((n, o) => n * 256 + +o, 0) - b.ip.split(".").reduce((n, o) => n * 256 + +o, 0)
-    || a.port - b.port);
-  return rows;
-}
-
-const FIXES = {
-  telnet: "desactiva el demonio telnet; usa SSH con claves",
-  adb: "mantén ADB solo por USB; nunca en tcp/5555", ipmi: "cambia credenciales BMC, VLAN de gestión",
-  redis: "requirepass + bind 127.0.0.1 + ACLs", memcached: "deshabilita UDP (-U 0), bind local, SASL",
-  docker: "solo unix socket; si TCP, con TLS y client certs", rdp: "exige NLA, lockout, MFA/VPN, parcheado",
-  vnc: "túnel SSH/VPN, contraseña fuerte", smb: "fuera SMBv1, firmas requeridas, firewall de host",
-  netbios: "desactiva NetBIOS sobre TCP/IP si no se usa", snmp: "migra a SNMPv3 authPriv, sin 'public'",
-  mssql: "bind local/VLAN, cuentas dedicadas, TLS", mysql: "bind local/VLAN, cuentas dedicadas, TLS",
-  postgresql: "bind local/VLAN, cuentas dedicadas, TLS", nfs: "NFSv4+Kerberos, nunca *(rw), root_squash",
-  upnp: "desactiva UPnP en la gateway si no se necesita", "k8s-api": "RBAC, sin auth anónima, solo VPN/CA",
-  elasticsearch: "activa x-pack security (auth + TLS)", ntp: "'restrict default noquery', ntpd/chrony parcheado",
-  syslog: "transporte TLS, rate-limit, valida emisores", ssdp: "filtra multicast 239.255.255.250:1900",
-  sip: "SIPS/TLS, fail2ban en registros", tftp: "desactiva salvo necesidad; chroot read-only",
-  ftp: "reemplaza por SFTP/FTPS; sin anónimo",
-  "web-luci": "LuCI solo en la LAN, fuerza HTTPS, contraseña root fuerte",
-  "web-webfig": "WebFig en VLAN de gestión, RouterOS parcheado",
-  "web-hnap": "desactiva HNAP/gestión remota; actualiza firmware",
-  "web-plain-http": "sirve el panel por HTTPS + auth, VLAN de gestión",
-};
-
-async function cmdRisks(args) {
-  const flt = (args[0] || "all").toLowerCase();
-  if (!("all high medium".split(" ")).includes(flt)) { echo(`  ${err} filtro desconocido '${esc(flt)}' — usa all, high o medium`); return; }
-  if (!Object.keys(state.lastResults).length && !Object.keys(state.lastUdp).length && !Object.keys(state.lastFingerprints).length) {
-    echo(`  ${warn} no hay auditoría en memoria — ejecuta 'ports', 'udp' o 'fingerprint' primero`); return;
-  }
-  const all = collectFindings();
-  const highN = all.filter(f => f.level === "high").length;
-  const findings = flt === "all" ? all : all.filter(f => f.level === flt);
-  blank();
-  echo(title(`risk report — ${flt} (${findings.length} finding(s))`));
-  echo(`  ${plus} última auditoría: ${COLORS.b_red(String(highN) + " high")}, ${COLORS.yellow(String(all.length - highN) + " medium")} en ${String(new Set(all.map(f => f.ip)).size)} host(s)`);
-  if (!findings.length) { echo(`  ${okk} sin hallazgos ${flt === "all" ? "de riesgo" : flt} — la exposición parece limpia`); blank(); return; }
-  echo(`  ${COLORS.bold("SEV".padEnd(9))} ${COLORS.bold("HOST".padEnd(17))} ${COLORS.bold("PORT".padEnd(12))} ${COLORS.bold("SERVICE".padEnd(15))} REASON`);
-  echo(`  ${COLORS.gray(RULE)}`);
-  const REASONS = {
-    telnet: "plaintext protocol: expone credenciales y sesión", adb: "shell no autenticado frecuente",
-    ipmi: "captura de hashes y credenciales por defecto", redis: "suele desplegarse sin auth",
-    memcached: "volcado de memoria sin auth", docker: "toma de control total del host",
-    rdp: "fuerza bruta y exploits tipo BlueKeep", vnc: "auth débil, sin cifrado por defecto",
-    smb: "vector EternalBlue/WannaCry", tftp: "sin auth:configs y firmware descargables",
-    ftp: "credenciales en claro", netbios: "filtra máquinas, usuarios y dominio",
-    snmp: "comunidades por defecto filtran config", syslog: "logs sin cifrar",
-    ssdp: "superficie de control UPnP", nfs: "exports montables por cualquiera",
-    sip: "enumeración y abuso de registro", ntp: "amplificación si está mal configurado",
-    "web-luci": "panel de administración LuCI (OpenWrt) expuesto",
-    "web-webfig": "interfaz WebFig/RouterOS expuesta",
-    "web-hnap": "interfaz HNAP expuesta: takeover sin auth",
-    "web-plain-http": "interfaz de gestión HTTP sin TLS",
-  };
-  for (const f of findings) {
-    const sev = f.level === "high" ? COLORS.b_red("HIGH".padEnd(9)) : COLORS.yellow("MED".padEnd(9));
-    echo(`  ${sev} ${f.ip.padEnd(17)} ${(f.port + "/" + f.proto).padEnd(12)} ${f.service.padEnd(15)} ${COLORS.gray(REASONS[f.tag] || f.detail || "")}`);
-    if (FIXES[f.tag]) echo(`  ${" ".repeat(8)} ${COLORS.cyan("↳ fix:")} ${COLORS.gray(FIXES[f.tag])}`);
-  }
-  echo(`  ${COLORS.gray(RULE)}`);
-  const perHost = {};
-  for (const f of findings) perHost[f.ip] = (perHost[f.ip] || 0) + (f.level === "high" ? 2 : 1);
-  const worst = Object.entries(perHost).sort((a, b) => b[1] - a[1])[0];
-  echo(`  ${warn} host más expuesto: ${COLORS.b_yellow(worst[0])} (riesgo ${worst[1]}) — prioriza la remediación ahí`);
-  blank();
-}
-
-async function cmdUdp(args) {
-  let target = "", rangeArg = "";
-  for (const a of args) {
-    if (!target && !looksLikePortSpec(a)) target = a;
-    else if (!rangeArg) rangeArg = a;
-  }
-  if (!target) target = state.target;
-  if (!target) { echo(`  ${err} sin objetivo — usa: udp <cidr|ip> [rango]`); return; }
-  if (!isIPorCIDR(target)) { echo(`  ${err} objetivo inválido: '${esc(target)}'`); return; }
-  let uspec = "top100";
-  if (rangeArg) { uspec = resolvePorts(rangeArg); if (uspec === null) { echo(`  ${err} rango inválido`); return; } }
-  if (!hostsOf(target)) { NOT_SIMULATED(); return; }
-  if (target.includes("/")) state.target = target;
-  const ips = await liveIps(target);
-  if (!ips.length) { echo(`  ${warn} no hay objetivos que auditar`); return; }
-  blank();
-  echo(`  ${plus} auditoría UDP: ${ips.length} host(s) × ${specSize(uspec, 24)} puerto(s) (workers=${state.udpWorkers}, timeout=${state.udpTimeout}s)`);
-  echo(`  ${plus} solo cuentan como abiertos los puertos que responden; el silencio se reporta como 'open|filtered'`);
-  blank();
-  const hits = [];
-  for (const ip of ips) {
-    const h = ALL_HOSTS.find(x => x.ip === ip);
-    if (!h || !h.udps) continue;
-    for (const [port, svc, resp] of h.udps.filter(([p]) => inSpec(p, uspec))) {
-      state.portsTested++;
-      const st = resp ? "open" : "open|filtered";
-      const level = st === "open" && RISK[port] ? RISK[port][0] : "";   // sin respuesta = sin hallazgo
-      hits.push({ ip, port, svc, resp, risk: level ? RISK[port][1] : "", level, st });
-      if (st !== "open") continue;
-      const b = badge(port);
-      echo(`  ${okk} ${COLORS.white(ip.padEnd(16))} ${COLORS.b_green((port + "/udp").padEnd(11))} ${COLORS.mag(svc.padEnd(14))}${b ? " " + b : ""} ${COLORS.gray(resp.slice(0, 40))}`);
-      await sleep(130);
-    }
-  }
-  const opened = hits.filter(h => h.st === "open");
-  echo(`  ${plus} auditoría UDP completada — ${COLORS.b_green(String(opened.length))} abierto(s) confirmado(s), ${COLORS.yellow(String(hits.length - opened.length))} open|filtered (sin respuesta)`);
-  const risky = hits.filter(h => h.level);
-  if (risky.length) {
-    const high = risky.filter(f => f.level === "high").length;
-    echo(`  ${warn} ${risky.length} exposición(es) UDP de riesgo: ${COLORS.b_red(String(high) + " high")}, ${COLORS.yellow(String(risky.length - high) + " medium")}`);
-  } else {
-    echo(`  ${okk} ningún servicio UDP de riesgo catalogado ha respondido`);
-  }
-  blank();
-  if (hits.length) {
-    echo(title("udp findings"));
-    echo(`  ${COLORS.bold("HOST".padEnd(17))} ${COLORS.bold("PORT/PROTO".padEnd(12))} ${COLORS.bold("SERVICE".padEnd(15))} ${COLORS.bold("RISK".padEnd(16))} RESPONSE`);
-    echo(`  ${COLORS.gray(RULE)}`);
-    for (const h of opened) {
-      const r = h.level ? riskCol(h.port) : COLORS.gray("-".padEnd(16));
-      echo(`  ${h.ip.padEnd(17)} ${(h.port + "/udp").padEnd(12)} ${h.svc.padEnd(15)} ${r} ${COLORS.gray(h.resp)}`);
-    }
-    if (!opened.length) echo(COLORS.gray("  ningún servicio UDP ha respondido en la última auditoría"));
-    echo(`  ${COLORS.gray(RULE)}`);
-    const silent = {};
-    for (const h of hits) if (h.st !== "open") (silent[h.ip] = silent[h.ip] || []).push(h.port);
-    for (const [ip, ports] of Object.entries(silent))
-      echo(COLORS.gray(`  ${ip.padEnd(17)} sin respuesta en ${ports.length} puerto(s) (open|filtered): ${ports.sort((a, b) => a - b).join(", ")}`));
-    blank();
-  }
-  state.lastUdp = {};
-  for (const ip of ips) state.lastUdp[ip] = [];
-  for (const h of hits) state.lastUdp[h.ip].push({ port: h.port, state: h.st, service: h.svc, risk: h.risk, risk_level: h.level, response: h.resp });
-}
-
-async function cmdOsint() {
-  blank();
-  echo(title("local intelligence"));
-  echo(`  ${plus} host: ${COLORS.white("netspectre-demo")} · IP local: ${COLORS.white("192.168.1.42")}`);
-  echo(`  ${plus} plataforma: ${COLORS.gray("WebSim · motor simulado (sin tráfico real)")}`);
-  const arp = [
-    ["192.168.1.1", "F8:66:C2:11:22:33", "TP-Link"],
-    ["192.168.1.77", "DC:A6:32:DE:AD:01", "Raspberry Pi"],
-    ["192.168.1.101", "00:17:88:5E:C0:DE", "Signify (Philips Hue)"],
-  ];
-  echo(`  ${plus} caché ARP: ${arp.length} entradas (simuladas)`);
-  for (const [ip, mac, v] of arp)
-    echo(`      ${COLORS.gray("·")} ${ip.padEnd(16)} ${COLORS.gray(mac)} ${COLORS.gray(`(${v})`)}`);
-  blank();
-  echo(COLORS.gray("  * en la herramienta real esto lee tu caché ARP y detecta tu IP de salida reales."));
-  blank();
-}
-
-async function cmdStatus() {
-  const openPorts = Object.values(state.lastResults).reduce((n, arr) => n + arr.length, 0);
-  blank();
-  echo(title("session status"));
-  const rows = [
-    ["uptime", uptime()],
-    ["target", state.target || "(unset)"],
-    ["port_range", state.portRange],
-    ["timeouts", `host=${state.hostTimeout}s port=${state.portTimeout}s`],
-    ["workers", `hosts=${state.workers} ports=${state.portWorkers}`],
-    ["ping_sweep", state.pingSweep ? "on" : "off"],
-    ["last scan", `${state.lastHosts.length} host(s) activos en memoria`],
-    ["last audit", `${openPorts} puerto(s) abierto(s) en memoria`],
-    ["last udp", `${Object.values(state.lastUdp).flat().filter(r => r.state === "open").length} puerto(s) UDP que responden`],
-    ["fingerprints", `${Object.keys(state.lastFingerprints).length} endpoint(s) HTTP en memoria`],
-    ["riesgo", (() => { const f = collectFindings(), hi = f.filter(x => x.level === "high").length; return `${hi} high · ${f.length - hi} medium`; })()],
-    ["sondas", `${state.ipsScanned} host-sonda(s) · ${state.portsTested} puerto-sonda(s)`],
-    ["motor", "SIMULADO (demo web)"],
-  ];
-  const w = Math.max(...rows.map(r => r[0].length));
-  for (const [k, v] of rows) echo(`  ${COLORS.b_cyan(k.padEnd(w))} ${COLORS.gray("::")} ${v}`);
-  blank();
-}
-
-async function cmdHistory(hist) {
-  if (!hist.length) { echo(`  ${plus} historial vacío`); return; }
-  blank();
-  echo(title("command history"));
-  hist.slice(-15).forEach((h, i) => echo(`  ${COLORS.gray(String(i + 1).padStart(4))}  ${esc(h)}`));
-  blank();
-}
-
-async function cmdSave() {
-  if (!state.lastHosts.length && !Object.keys(state.lastResults).length && !Object.keys(state.lastUdp).length && !Object.keys(state.lastFingerprints).length) {
-    echo(`  ${warn} nada que guardar aún — ejecuta 'hosts', 'ports', 'udp' o 'fingerprint' primero`); return;
-  }
-  const name = `netspectre-report-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "")}.json`;
-  const openPorts = Object.values(state.lastResults).reduce((n, arr) => n + arr.length, 0);
-  echo(`  ${okk} informe guardado en ${COLORS.b_yellow(name)} (${state.lastHosts.length} host(s), ${openPorts} puerto(s))`);
-  echo(COLORS.gray("  * en la herramienta real se escribe JSON real en disco; en la demo es simulado."));
-}
-
-// ---------- dispatcher ----------
-const hist = [];
-let histIdx = -1, busy = false;
-async function run(line) {
-  if (busy) return;
-  busy = true;
-  println(`<span style="color:${C.mag};font-weight:700">netspectre</span><span style="color:${C.gray}">(${esc(state.target || "no target")})</span><span style="color:${C.b_magenta};font-weight:700">&gt;</span> ${esc(line)}`);
-  const parts = line.trim().split(/\s+/).filter(Boolean);
-  if (parts.length) {
-    hist.push(line); histIdx = hist.length;
-    const name = parts[0].toLowerCase(), args = parts.slice(1);
+// ---------- quién escanea: NetSpectre de verdad, o la demo ----------
+const motorReal = {
+  // la clave viene en el enlace; se guarda en la pestaña para poder ir a la guía y volver
+  clave: location.hash.slice(1) || (REAL && sessionStorage.getItem("clave")) || "",
+  async pide(ruta, cuerpo) {
+    let r;
     try {
-      if (name === "help" || name === "?" || name === "h") await cmdHelp(args);
-      else if (name === "set" || name === "config") await cmdSet(args);
-      else if (name === "profile" || name === "profiles" || name === "pf") await cmdProfile(args);
-      else if (name === "hosts" || name === "scan" || name === "sweep") await cmdHosts(args);
-      else if (name === "ports" || name === "portscan" || name === "audit") await cmdPorts(args);
-      else if (name === "udp" || name === "udpscan") await cmdUdp(args);
-      else if (name === "fingerprint" || name === "fp") await cmdFingerprint(args);
-      else if (name === "risks" || name === "risk" || name === "vulns") await cmdRisks(args);
-      else if (name === "osint" || name === "arp") await cmdOsint();
-      else if (name === "status" || name === "st" || name === "info") await cmdStatus();
-      else if (name === "history" || name === "hist") await cmdHistory(hist.slice(0, -1));
-      else if (name === "save" || name === "report" || name === "export") await cmdSave();
-      else if (name === "clear" || name === "cls") out.innerHTML = "";
-      else if (name === "exit" || name === "quit" || name === "q")
-        echo(`\n  ${COLORS.mag("[*]")} cerrando NetSpectre — happy hunting. ${COLORS.gray("o/")}\n  ${warn} la demo se reinicia al recargar la página; pulsa de nuevo para seguir explorando.`);
-      else echo(`  ${err} comando desconocido '${esc(name)}' — escribe ${COLORS.b_cyan("help")}`);
-    } catch (e) { echo(`  ${err} error interno en '${esc(name)}'`); }
+      r = await fetch(`/api/${ruta}`, { method: cuerpo ? "POST" : "GET", headers: { "X-NetSpectre": this.clave }, body: cuerpo && JSON.stringify(cuerpo) });
+    } catch { throw new Error("NetSpectre se ha cerrado. Ábrelo otra vez para seguir."); }
+    if (r.status === 401) throw new Error("Falta la clave. Abre el enlace entero que sale en la ventana de NetSpectre.");
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    return d;
+  },
+  estado() { return this.pide("estado"); },
+  escanear(o) { return this.pide("escanear", o); },
+  parar() { return this.pide("parar", {}); },
+};
+const DEMO = /*DEMO*/{"red":"192.168.1.0/24","version":"3.0.0","equipos":[{"ip":"192.168.1.1","nombre":"Router","tipo":"router","tipoNombre":"Router","marca":"TP-Link","mac":"50:C7:BF:10:20:30","macPrivada":false,"puertos":[{"puerto":53,"proto":"tcp","servicio":"domain","nombre":"Nombres de internet (DNS)","respuesta":"","riesgos":[]},{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"TP-Link httpd · Router Login","riesgos":[{"nivel":"medium","motivo":"Panel de administración sin cifrar: la contraseña viaja a la vista","arreglo":"Entra por HTTPS si el aparato lo permite y cambia la contraseña de fábrica."}]},{"puerto":443,"proto":"tcp","servicio":"https","nombre":"Página web segura","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.20","nombre":"Este equipo","tipo":"ordenador","tipoNombre":"Ordenador","marca":"","mac":"","macPrivada":false,"puertos":[{"puerto":135,"proto":"tcp","servicio":"msrpc","nombre":"Servicios de Windows (RPC)","respuesta":"","riesgos":[]},{"puerto":445,"proto":"tcp","servicio":"microsoft-ds","nombre":"Carpetas compartidas","respuesta":"","riesgos":[{"nivel":"high","motivo":"Por aquí entró WannaCry en equipos sin actualizar","arreglo":"Actualiza el equipo, apaga SMBv1 y comparte solo las carpetas que hagan falta, con contraseña."}]}]},{"ip":"192.168.1.34","nombre":"iPhone","tipo":"movil","tipoNombre":"Móvil o tableta","marca":"","mac":"D2:8A:11:3C:77:05","macPrivada":true,"puertos":[{"puerto":62078,"proto":"tcp","servicio":"iphone-sync","nombre":"Sincronizar con iTunes","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.42","nombre":"tele-salon","tipo":"tele","tipoNombre":"Tele o Chromecast","marca":"LG","mac":"A8:23:FE:12:45:90","macPrivada":false,"puertos":[{"puerto":3000,"proto":"tcp","servicio":"http-dev","nombre":"Web en pruebas","respuesta":"","riesgos":[]},{"puerto":8009,"proto":"tcp","servicio":"chromecast","nombre":"Recibir vídeo (Chromecast)","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.50","nombre":"Impresora","tipo":"impresora","tipoNombre":"Impresora","marca":"Epson","mac":"64:EB:8C:55:21:0A","macPrivada":false,"puertos":[{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"Epson · EpsonNet","riesgos":[]},{"puerto":631,"proto":"tcp","servicio":"ipp","nombre":"Impresora","respuesta":"","riesgos":[]},{"puerto":9100,"proto":"tcp","servicio":"jetdirect","nombre":"Impresora","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.77","nombre":"raspberrypi","tipo":"placa","tipoNombre":"Raspberry Pi","marca":"Raspberry Pi","mac":"DC:A6:32:0C:14:E2","macPrivada":false,"puertos":[{"puerto":22,"proto":"tcp","servicio":"ssh","nombre":"Terminal remota (SSH)","respuesta":"SSH-2.0-OpenSSH_9.2p1","riesgos":[]},{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"nginx · Pi-hole","riesgos":[]},{"puerto":6379,"proto":"tcp","servicio":"redis","nombre":"Base de datos Redis","respuesta":"","riesgos":[{"nivel":"high","motivo":"Muchas veces está puesta sin contraseña","arreglo":"Ponle contraseña («requirepass») y que escuche solo en 127.0.0.1."}]}]},{"ip":"192.168.1.96","nombre":"nas","tipo":"servidor","tipoNombre":"Servidor o disco en red","marca":"Synology","mac":"00:11:32:7D:90:1B","macPrivada":false,"puertos":[{"puerto":22,"proto":"tcp","servicio":"ssh","nombre":"Terminal remota (SSH)","respuesta":"SSH-2.0-OpenSSH_9.2p1","riesgos":[]},{"puerto":139,"proto":"tcp","servicio":"netbios-ssn","nombre":"Carpetas compartidas, modo antiguo","respuesta":"","riesgos":[{"nivel":"medium","motivo":"Enseña nombres de equipos, usuarios y carpetas","arreglo":"Apaga «NetBIOS sobre TCP/IP» en el adaptador de red si no tienes equipos muy antiguos."}]},{"puerto":443,"proto":"tcp","servicio":"https","nombre":"Página web segura","respuesta":"","riesgos":[]},{"puerto":445,"proto":"tcp","servicio":"microsoft-ds","nombre":"Carpetas compartidas","respuesta":"","riesgos":[{"nivel":"high","motivo":"Por aquí entró WannaCry en equipos sin actualizar","arreglo":"Actualiza el equipo, apaga SMBv1 y comparte solo las carpetas que hagan falta, con contraseña."}]},{"puerto":5000,"proto":"tcp","servicio":"upnp","nombre":"Panel web o UPnP","respuesta":"Synology DSM · DiskStation","riesgos":[{"nivel":"medium","motivo":"Mira si pide contraseña al entrar","arreglo":"Ábrelo en el navegador para ver qué es. Si es UPnP y no lo usas, apágalo."}]}]},{"ip":"192.168.1.120","nombre":"Cámara","tipo":"camara","tipoNombre":"Cámara","marca":"Reolink","mac":"EC:71:DB:31:08:4F","macPrivada":false,"puertos":[{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"nginx · Reolink","riesgos":[]},{"puerto":554,"proto":"tcp","servicio":"rtsp","nombre":"Vídeo de cámara","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.143","nombre":"Aparato del hogar","tipo":"hogar","tipoNombre":"Aparato del hogar","marca":"Espressif","mac":"24:0A:C4:6E:02:9D","macPrivada":false,"puertos":[]},{"ip":"192.168.1.188","nombre":"Aparato sin nombre","tipo":"aparato","tipoNombre":"Aparato","marca":"","mac":"7A:31:0E:B9:42:6C","macPrivada":true,"puertos":[]}]}/*FIN DEMO*/;
+const motorDemo = {
+  e: { fase: "inicio", hecho: 0, total: 0, error: "", segundos: 0, opciones: { red: DEMO.red, puertos: "top100", udp: false }, redes: [DEMO.red], webs: true, version: DEMO.version, equipos: [] },
+  async estado() { return structuredClone(this.e); },
+  async parar() { clearInterval(this.t); this.e.fase = "parado"; return this.estado(); },
+  async escanear() {
+    const e = this.e, todos = DEMO.equipos, pasos = { equipos: 254, puertos: todos.length * 72, webs: 8 };
+    clearInterval(this.t); Object.assign(e, { fase: "equipos", hecho: 0, total: 254, equipos: [] });
+    this.t = setInterval(() => {
+      e.hecho = Math.min(e.total, e.hecho + { equipos: 5, puertos: 13, webs: 1 }[e.fase]);
+      if (e.fase === "equipos") e.equipos = todos.filter((q) => +q.ip.split(".")[3] <= e.hecho).map((q) => ({ ...q, puertos: [] }));
+      if (e.fase === "puertos") e.equipos = todos.map((q, i) => ({ ...q, puertos: q.puertos.filter((p, j) => e.hecho >= (i + (j + 1) / (q.puertos.length + 1)) * 72) }));
+      if (e.hecho < e.total) return;
+      const sigue = { equipos: "puertos", puertos: "webs", webs: "fin" }[e.fase];
+      if (sigue === "fin") { clearInterval(this.t); e.equipos = structuredClone(todos); }
+      Object.assign(e, { fase: sigue, hecho: 0, total: pasos[sigue] || 0 });
+    }, 90);
+    return this.estado();
+  },
+};
+const motor = REAL ? motorReal : motorDemo;
+if (REAL && location.hash) sessionStorage.setItem("clave", motorReal.clave);
+
+// ---------- cuentas ----------
+const riesgosDe = (q) => q.puertos.flatMap((p) => p.riesgos.map((r) => ({ ...r, p })));
+const nivel = (q, n) => riesgosDe(q).filter((r) => r.nivel === n).length;
+const peor = (q) => (nivel(q, "high") ? "high" : nivel(q, "medium") ? "medium" : "");
+const suma = (lista, n) => lista.reduce((t, q) => t + nivel(q, n), 0);
+const gravedad = (p) => Math.max(0, ...p.riesgos.map((r) => (r.nivel === "high" ? 2 : 1)));
+const PALABRA = { high: "Peligro", medium: "Revisar" };
+const TRABAJANDO = { equipos: "Buscando aparatos", puertos: "Mirando qué tienen abierto", udp: "Mirando los puertos UDP", webs: "Preguntando a las webs" };
+
+// ---------- pintar ----------
+let S = null, abierto = "", filtro = "", tocado = false;
+const filas = new Map();
+
+function pinta() {
+  const e = S, va = e.fase in TRABAJANDO, hay = e.equipos.length, acabado = ["fin", "parado", "error"].includes(e.fase);
+  const altos = suma(e.equipos, "high"), medios = suma(e.equipos, "medium"), aparatos = cuantos(hay, "aparato", "aparatos");
+  let titulo = "¿Quién hay en tu red?", texto = "Encuentra los aparatos conectados, mira qué tienen abierto y cómo cerrarlo.";
+  if (va) {
+    titulo = `${TRABAJANDO[e.fase]}…`;
+    texto = e.fase === "equipos" ? `${hay ? `${cuantos(hay, "encontrado", "encontrados")} en` : "En"} ${e.opciones.red}` : aparatos;
+  } else if (acabado && !hay) {
+    titulo = "No ha contestado nadie."; texto = "Mira que la red sea la tuya y vuelve a probar.";
+  } else if (acabado) {
+    titulo = altos ? `${aparatos} y ${cuantos(altos, "peligro", "peligros")}.` : medios ? `${aparatos} y ${cuantos(medios, "cosa", "cosas")} por revisar.` : `${aparatos} y nada peligroso a la vista.`;
+    texto = altos ? "Empieza por lo rojo: cada aparato te dice cómo arreglarlo." : medios ? "Abre los que están en amarillo para ver qué mirar." : "Si no reconoces alguno, ábrelo para ver qué es.";
+    if (e.fase === "parado") texto = `Lo has parado a medias. ${texto}`;
   }
-  updatePrompt();
-  busy = false;
+  pon($("#titulo"), titulo); pon($("#resumen"), texto);
+  const parte = e.total ? Math.round(e.hecho / e.total * 100) : 0, barra = $("#progreso");
+  barra.hidden = !va; barra.setAttribute("aria-valuenow", parte); barra.firstElementChild.style.width = `${parte}%`;
+  $("#escanear").hidden = va; pon($("#escanear"), acabado ? "Escanear otra vez" : "Escanear mi red");
+  $("#parar").hidden = !va; $("#ajustes").hidden = va; $("#permiso").hidden = e.fase !== "inicio"; $("#guardar").hidden = va || !hay;
+  $("#sinWebs").hidden = e.webs;
+  falla(e.fase === "error" ? `El escaneo ha fallado: ${e.error}` : "");
+
+  if (e.fase === "fin" && !tocado && ANCHA.matches && hay && !abierto) abierto = ordena(e.equipos)[0].ip;
+  $("#zona").hidden = !hay; $("#filtros").hidden = va;
+  pintaFiltros(); pintaLista(va);
+  habitacion.coloca(e, abierto);
+}
+const pon = (n, t) => { if (n.textContent !== t) n.textContent = t; };
+function falla(t) { const f = $("#fallo"); f.hidden = !t; pon(f, t); }
+const ordena = (l) => [...l].sort((a, b) => nivel(b, "high") - nivel(a, "high") || nivel(b, "medium") - nivel(a, "medium"));
+
+function pintaFiltros() {
+  const n = { "": S.equipos.length, high: 0, medium: 0, nada: 0 };
+  for (const q of S.equipos) n[peor(q) || "nada"]++;
+  if (!n[filtro]) filtro = "";
+  $("#filtros").replaceChildren(...[["", "Todos"], ["high", "Peligro"], ["medium", "Revisar"], ["nada", "Sin problemas"]].filter(([k]) => n[k]).map(([k, t]) =>
+    h("button", { type: "button", "aria-pressed": String(filtro === k), on: { click: () => { filtro = k; pinta(); } } }, t, h("span", { class: "num" }, String(n[k])))));
 }
 
-// ---------- auto-demo ----------
-async function autoDemo() {
-  if (busy) return;
-  out.innerHTML = "";
-  for (const c of ["help", "set target 192.168.1.0/24", "hosts", "ports", "fingerprint", "udp", "risks", "osint", "status"]) {
-    await run(c);
-    await sleep(450);
-  }
-  echo(COLORS.gray("\n  [fin de la auto-demo] prueba tus propios comandos arriba ↑"));
+function pintaLista(va) {
+  const lista = va ? S.equipos : ordena(S.equipos), ve = lista.filter((q) => !filtro || (peor(q) || "nada") === filtro), ul = $("#lista-aparatos");
+  for (const [ip, f] of filas) if (!ve.some((q) => q.ip === ip)) { f.li.remove(); filas.delete(ip); }
+  ve.forEach((q, i) => {
+    const huella = JSON.stringify(q) + va;
+    let f = filas.get(q.ip);
+    if (!f) { f = { li: h("li", { class: "nueva" }), huella: "" }; f.li.append(h("button", { class: "fila", type: "button", on: { click: () => elige(q.ip) } })); filas.set(q.ip, f); }
+    if (f.huella !== huella) { f.huella = huella; rellenaFila(f.li.firstElementChild, q, va); }
+    f.li.firstElementChild.setAttribute("aria-expanded", String(abierto === q.ip));
+    if (ul.children[i] !== f.li) ul.insertBefore(f.li, ul.children[i] || null);
+  });
+  const q = ve.find((k) => k.ip === abierto), viejo = $(".detalle"), huella = q ? JSON.stringify(q) + va + ANCHA.matches : "";
+  if (viejo?.dataset.huella === huella && (!q || viejo.isConnected)) return;
+  viejo?.remove();
+  $("#reja").classList.toggle("partida", !!q && ANCHA.matches);
+  if (!q) return;
+  const d = detalle(q, va); d.dataset.huella = huella;
+  (ANCHA.matches ? $("#reja") : filas.get(q.ip).li).append(d);
 }
 
-// ---------- eventos ----------
-input.addEventListener("keydown", e => {
-  if (e.key === "Enter") {
-    const v = input.value; input.value = "";
-    if (v.trim()) run(v);
-  } else if (e.key === "ArrowUp") {
-    if (histIdx > 0) { histIdx--; input.value = hist[histIdx] || ""; }
-    e.preventDefault();
-  } else if (e.key === "ArrowDown") {
-    if (histIdx < hist.length) { histIdx++; input.value = hist[histIdx] || ""; }
-    e.preventDefault();
+function rellenaFila(b, q, va) {
+  const a = nivel(q, "high"), m = nivel(q, "medium"), n = q.puertos.length;
+  const lineas = [];
+  if (a) lineas.push(h("span", { class: "high" }, cuantos(a, "peligro", "peligros")));
+  if (m) lineas.push(h("span", { class: "medium" }, `${m} por revisar`));
+  if (!a && !m) lineas.push(n ? cuantos(n, "puerto abierto", "puertos abiertos") : va ? "" : "Nada abierto");
+  const juntas = lineas.flatMap((l, i) => (i ? [h("br"), l] : [l]));
+  b.replaceChildren(h("img", { src: ICONO[q.tipo], alt: "", width: 48, height: 48 }),
+    h("span", {}, h("b", {}, q.nombre), h("small", {}, [q.nombre === q.tipoNombre || q.tipo === "aparato" ? "" : q.tipoNombre, q.nombre.includes(q.marca) || q.marca === q.tipoNombre ? "" : q.marca, q.ip].filter(Boolean).join(" · "))),
+    h("span", { class: "estado" }, ...juntas));
+}
+
+function detalle(q, va) {
+  const datos = [["IP", q.ip]];
+  if (q.marca) datos.push(["Marca", q.marca, 1]);
+  if (q.mac) datos.push(["MAC", q.mac]);
+  const d = h("aside", { class: "detalle", "aria-label": `Detalles de ${q.nombre}` },
+    h("header", {}, h("img", { src: ICONO[q.tipo], alt: "", width: 96, height: 96 }), h("div", {}, h("h2", {}, q.nombre), q.nombre !== q.tipoNombre && q.tipo !== "aparato" && h("p", {}, q.tipoNombre))),
+    h("dl", { class: "ficha" }, ...datos.flatMap(([k, v, t]) => [h("dt", {}, k), h("dd", { class: t ? "texto" : false }, v)])));
+  if (q.puertos.length) d.append(h("ul", { class: "puertos" }, ...[...q.puertos].sort((a, b) => gravedad(b) - gravedad(a) || a.puerto - b.puerto).map((p) =>
+    h("li", {}, h("div", { class: "puerto" }, h("span", { class: "num" }, String(p.puerto)),
+      h("span", {}, h("b", {}, p.nombre), p.proto === "udp" && " (UDP)", p.respuesta && h("small", {}, p.respuesta))),
+    ...p.riesgos.map((r) => h("div", { class: "riesgo" }, h("p", {}, h("strong", { class: r.nivel }, `${PALABRA[r.nivel]}. `), r.motivo + "."), h("p", {}, h("strong", {}, "Arréglalo: "), r.arreglo)))))));
+  else d.append(h("p", { class: "pista" }, va ? "Aún no he mirado sus puertos." : "No tiene ningún puerto abierto de los que se han mirado."));
+  if (q.tipo === "aparato" && !va) d.append(h("p", { class: "pista" }, (q.macPrivada ? "Su dirección MAC es inventada, como hacen los móviles para que no los sigan. " : "") + "¿No sabes cuál es? Apaga algo y vuelve a escanear: el que desaparezca es ese."));
+  return d;
+}
+
+function elige(ip, desdeDibujo) {
+  tocado = true; abierto = abierto === ip && !desdeDibujo ? "" : ip;
+  if (desdeDibujo) filtro = "";
+  pinta();
+  if (desdeDibujo) filas.get(ip)?.li.scrollIntoView({ block: "nearest", behavior: QUIETO.matches ? "auto" : "smooth" });
+}
+
+// ---------- informes ----------
+function informe(formato) {
+  const todo = ordena(S.equipos), dia = new Date(), fecha = dia.toLocaleString("es-ES", { dateStyle: "long", timeStyle: "short" });
+  if (formato === "json") return JSON.stringify({ programa: "NetSpectre", version: S.version, demo: !REAL, fecha: dia.toISOString(), red: S.opciones.red, equipos: S.equipos }, null, 2);
+  if (formato === "csv") {
+    const celda = (v) => { let t = String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replaceAll('"', '""')}"`; };   // que Excel no ejecute nada
+    const lineas = [["Nivel", "Aparato", "IP", "Puerto", "Qué es", "Por qué", "Cómo arreglarlo", "Ha contestado"]];
+    for (const q of todo) for (const p of q.puertos) for (const r of p.riesgos.length ? p.riesgos : [{}])
+      lineas.push([PALABRA[r.nivel] || "Abierto", q.nombre, q.ip, `${p.puerto}/${p.proto}`, p.nombre, r.motivo || "", r.arreglo || "", p.respuesta]);
+    return "\ufeff" + lineas.map((l) => l.map(celda).join(";")).join("\r\n");
   }
+  const limpio = (t) => String(t).replace(/[\\`*_<>[\]|#]/g, "\\$&"), s = [`# Informe de NetSpectre${REAL ? "" : " (demo, red inventada)"}`, "", `${fecha}. Red ${S.opciones.red}.`, "",
+    `${cuantos(todo.length, "aparato", "aparatos")}, ${cuantos(suma(todo, "high"), "peligro", "peligros")} y ${suma(todo, "medium")} por revisar.`, ""];
+  for (const q of todo) {
+    s.push(`## ${limpio(q.nombre)} (${q.ip})`, "");
+    if (!q.puertos.length) s.push("Nada abierto.", "");
+    for (const p of q.puertos) {
+      s.push(`- **${p.puerto}/${p.proto}** ${p.nombre}${p.respuesta ? `: ${limpio(p.respuesta)}` : ""}`);
+      for (const r of p.riesgos) s.push(`  - [ ] **${PALABRA[r.nivel]}.** ${r.motivo}. ${r.arreglo}`);
+    }
+    if (q.puertos.length) s.push("");
+  }
+  return s.join("\n");
+}
+$("#guardar").addEventListener("click", (ev) => {
+  const formato = ev.target.dataset?.formato;
+  if (!formato) return;
+  const url = URL.createObjectURL(new Blob([informe(formato)], { type: "text/plain;charset=utf-8" }));
+  h("a", { href: url, download: `netspectre-${REAL ? "" : "demo-"}${new Date().toISOString().slice(0, 10)}.${formato}` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  $("#guardar").open = false;
 });
-document.querySelectorAll(".chip").forEach(ch => ch.addEventListener("click", () => run(ch.dataset.c)));
-document.getElementById("clearbtn").addEventListener("click", () => { out.innerHTML = ""; });
-document.getElementById("demobtn").addEventListener("click", autoDemo);
+document.addEventListener("click", (ev) => { if (!ev.target.closest("#guardar")) $("#guardar").open = false; });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("#guardar").open = false; });
 
-drawBanner();
-updatePrompt();
-
-// deep-link: index.html#run=hosts%20192.168.1.0%2F24 ejecuta el comando automáticamente
-function runFromHash() {
-  const m = /^#run=(.+)$/.exec(location.hash);
-  if (m) {
-    let cmd;
-    try { cmd = decodeURIComponent(m[1]); } catch (e) { return; }
-    setTimeout(() => run(cmd), 500);
-  }
+// ---------- en marcha ----------
+let espera = 0;
+async function sigue() {
+  clearTimeout(espera);
+  try { S = await motor.estado(); } catch (e) { $("#parar").hidden = true; falla(e.message); return; }
+  pinta();
+  if (S.fase in TRABAJANDO) espera = setTimeout(sigue, REAL ? 450 : 120);
 }
-window.addEventListener("load", runFromHash);
-window.addEventListener("hashchange", runFromHash);
+async function empieza() {
+  const elegidos = $("#campos").elements.puertos.value;
+  tocado = false; abierto = ""; filtro = ""; filas.forEach((f) => f.li.remove()); filas.clear();
+  try {
+    S = await motor.escanear({ red: $("#red").value, puertos: elegidos === "lista" ? $("#lista").value : elegidos, udp: $("#udp").checked });
+    $("#ajustes").open = false; pinta(); $("#titulo").focus({ preventScroll: true }); scrollTo({ top: 0, behavior: QUIETO.matches ? "auto" : "smooth" }); espera = setTimeout(sigue, 120);
+  } catch (e) { if (S) pinta(); falla(e.message); }
+}
+$("#escanear").addEventListener("click", empieza);
+$("#campos").addEventListener("submit", (ev) => { ev.preventDefault(); empieza(); });
+$("#campos").addEventListener("change", () => { $("#lista").hidden = $("#campos").elements.puertos.value !== "lista"; });
+$("#parar").addEventListener("click", async () => { try { await motor.parar(); } catch (e) { falla(e.message); } sigue(); });
+ANCHA.addEventListener("change", () => S && pinta());
+
+$("#avisoDemo").hidden = REAL;
+if (!REAL) for (const c of $("#campos").querySelectorAll("input")) c.disabled = true;
+sigue().then(() => {
+  if (!S) return;
+  $("#red").value = S.opciones.red;
+  $("#redes").replaceChildren(...S.redes.map((r) => h("option", { value: r })));
+  if (!["top100", "all"].includes(S.opciones.puertos)) { $("#campos").elements.puertos.value = "lista"; $("#lista").value = S.opciones.puertos; $("#lista").hidden = false; }
+});
 </script>
 </body>
 </html>

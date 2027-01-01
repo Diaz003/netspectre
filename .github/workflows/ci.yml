@@ -24,7 +24,7 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Compile all modules
-        run: python -m py_compile netspectre.py
+        run: python -m py_compile netspectre.py panel.py
 
       - name: Version banner matches pyproject
         run: |
@@ -40,13 +40,12 @@ jobs:
         run: |
           python netspectre.py --version
           python netspectre.py --help > /dev/null
-          # box_title() uppercases box titles, so match case-insensitively
-          printf 'status\nexit\n' | python netspectre.py --no-color | grep -qi "session status"
+          printf 'status\nexit\n' | python netspectre.py --no-color | grep -q "objetivo"
 
       - name: fingerprint degrades cleanly without aiohttp
         run: |
           OUT=$(printf 'fingerprint\nexit\n' | python netspectre.py --no-color)
-          echo "$OUT" | grep -q "aiohttp is not installed"
+          echo "$OUT" | grep -q "falta aiohttp"
 
       - name: Run pytest suite (engine tests skip without aiohttp)
         run: |
@@ -114,7 +113,7 @@ jobs:
 
       - name: REPL fingerprint command available with aiohttp present
         run: |
-          printf 'fingerprint 127.0.0.1 1\nexit\n' | python netspectre.py --no-color | grep -qE "fingerprinting|HTTP FINGERPRINTS|error"
+          printf 'fingerprint 127.0.0.1 1\nexit\n' | python netspectre.py --no-color | grep -q "Webs"
 
       - name: "Run pytest suite (full: core, web risk rules and CLI)"
         run: |

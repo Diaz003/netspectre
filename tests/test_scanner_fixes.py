@@ -176,9 +176,9 @@ def test_arp_entries_macos_short_octets(monkeypatch):
 def test_arp_entries_windows(monkeypatch):
     monkeypatch.setattr(ns, "_IS_WIN", True)
     monkeypatch.setattr(ns.subprocess, "run", _fake_run(
-        "  192.168.1.1           f8-66-c2-11-22-33     dynamic\n"
+        "  192.168.1.1           50-c7-bf-11-22-33     dynamic\n"
         "  192.168.1.255         ff-ff-ff-ff-ff-ff     static\n"))
-    assert ns.arp_table() == {"192.168.1.1": ("F8:66:C2:11:22:33", "TP-Link")}
+    assert ns.arp_table() == {"192.168.1.1": ("50:C7:BF:11:22:33", "TP-Link")}
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +250,7 @@ def test_markdown_medium_count_with_zero_high(session, tmp_path):
         ns.PortResult(21, "open", "ftp", risk="ftp", risk_level="medium")]}
     out = tmp_path / "r.md"
     assert ns.write_risks_markdown(session, str(out)) == 1
-    assert "(0 high, 1 medium)" in out.read_text(encoding="utf-8")
+    assert "0 peligros y 1 por revisar" in out.read_text(encoding="utf-8")
 
 
 def test_status_counts_udp_and_web_findings(session, capsys):
@@ -259,7 +259,7 @@ def test_status_counts_udp_and_web_findings(session, capsys):
     session.last_fingerprints = {"127.0.0.1:8080": {
         "scheme": "http", "status_code": 200, "service": "OpenWrt LuCI", "title": "LuCI"}}
     ns.cmd_status(session, [])
-    assert "1 high · 1 medium" in capsys.readouterr().out
+    assert "1 peligro y 1 por revisar" in capsys.readouterr().out
 
 
 def test_risk_export_works_with_fingerprints_only(session, tmp_path, capsys):
@@ -293,7 +293,7 @@ def test_json_mode_keeps_stdout_pure_json_when_the_gate_fails():
     import json
     report = json.loads(res.stdout)            # nothing but JSON on stdout
     assert report["risk_summary"]["high"] == 1
-    assert "risk gate FAILED" in res.stderr
+    assert "no pasa: peligros" in res.stderr
 
 
 # ---------------------------------------------------------------------------
@@ -335,18 +335,18 @@ def test_arp_table_survives_output_that_is_not_utf8():
 # ---------------------------------------------------------------------------
 
 
-def test_demo_title_spells_the_same_name_as_the_program():
+def test_la_demo_dice_lo_mismo_que_el_programa():
+    """Si cambia un consejo o un nombre: python dev/red_de_ejemplo.py"""
+    sys.path.insert(0, str(ROOT / "dev"))
+    import red_de_ejemplo as ejemplo
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    title = html.split("<pre>")[1].split("</pre>")[0]
-    assert title.strip("\n") == ns.BANNER.strip("\n")
+    assert ejemplo.meter(html) == html
+    guia = (ROOT / "guide.html").read_text(encoding="utf-8")
+    assert ejemplo.meter_guia(guia) == guia
 
 
-def test_demo_has_no_python_only_string_methods():
-    html = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert ".rsplit(" not in html          # JS has no rsplit: 'risks' crashed
-
-
-def test_guide_links_point_to_the_demo_that_exists():
-    html = (ROOT / "guide.html").read_text(encoding="utf-8")
-    assert "demo.html" not in html
-    assert (ROOT / "index.html").exists()
+def test_las_paginas_no_piden_nada_a_internet():
+    for name in ("index.html", "guide.html"):
+        html = (ROOT / name).read_text(encoding="utf-8")
+        for mark in ('src="http', "url(http", "@import", '<link rel="stylesheet"', "fetch(`http"):
+            assert mark not in html, (name, mark)

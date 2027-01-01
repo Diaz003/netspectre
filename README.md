@@ -1,153 +1,89 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="NetSpectre" width="100%">
+# NetSpectre
 
-[![CI](https://github.com/Diaz003/netspectre/actions/workflows/ci.yml/badge.svg)](https://github.com/Diaz003/netspectre/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.8%2B-3776AB?logo=python&logoColor=white)
-![Dependencias](https://img.shields.io/badge/dependencias-0-50FA7B)
-![Plataformas](https://img.shields.io/badge/Linux%20·%20macOS%20·%20Windows-161B22)
+**¿Quién hay en tu red?** Encuentra los aparatos conectados, mira qué tienen abierto y cómo cerrarlo.
 
-**Escanea tu red, mira qué tienes expuesto y saca un informe. Todo desde la terminal.**
+[**Probar la demo**](https://diaz003.github.io/netspectre/) · [Consola](https://diaz003.github.io/netspectre/guide.html) · [Novedades](NOVEDADES.md)
 
-[Demo en el navegador](index.html) · [Guía de comandos](guide.html) · [Novedades](RELEASE_NOTES_v2.0.md)
+<a href="https://diaz003.github.io/netspectre/"><img src="docs/demo.gif" alt="NetSpectre escaneando una red de ejemplo: un fantasma ilumina los aparatos según los encuentra y avisa de los peligrosos" width="100%"></a>
+
+<sub>Es la demo, con una red inventada.</sub>
 
 </div>
 
----
+## Empezar
 
-## ¿Qué es esto?
+1. Instala [Python](https://www.python.org/downloads/).
+2. [Descarga NetSpectre](https://github.com/Diaz003/netspectre/archive/refs/heads/main.zip) y descomprímelo.
+3. Doble clic en `abrir.bat`. En Mac o Linux, `sh abrir.sh`.
 
-NetSpectre es una consola interactiva (rollo Metasploit) para auditar **tu propia red**:
-
-- 🔍 **Encuentra los dispositivos** conectados: router, móviles, la tele, la Raspberry…
-- 🚪 **Mira qué puertos tienen abiertos** y qué servicio hay detrás.
-- 🚨 **Te avisa de lo peligroso**: SMB, Redis sin contraseña, Telnet, paneles de router sin HTTPS…
-- 🧠 **Identifica webs y paneles** (nginx, OpenWrt, Synology…) con una puntuación de confianza.
-- 📄 **Saca informes** en JSON, Markdown o CSV, y sirve como filtro en CI.
-
-Todo en Python puro. No hace falta instalar nada salvo para `fingerprint`.
+Se abre en el navegador. Pulsa **Escanear mi red** y ya está.
 
 > [!WARNING]
-> Úsalo solo en redes tuyas o en las que tengas permiso. Escanear redes ajenas es ilegal en casi todos los países.
+> Úsalo solo en redes tuyas o con permiso. Escanear redes ajenas puede ser delito.
 
----
-
-## ⚡ Empezar en 30 segundos
+<details>
+<summary><b>Prefiero la consola</b></summary>
 
 ```bash
-git clone https://github.com/Diaz003/netspectre.git
-cd netspectre
-python netspectre.py
+python netspectre.py --console
 ```
 
-Y dentro:
+Escribe `todo` para revisar tu red entera. [Aquí están todos los comandos](https://diaz003.github.io/netspectre/guide.html), con lo que enseña cada uno.
 
-```text
-netspectre (no target) > set target 192.168.1.0/24
-netspectre (192.168.1.0/24) > hosts
-netspectre (192.168.1.0/24) > ports
-netspectre (192.168.1.0/24) > risks
+</details>
+
+<details>
+<summary><b>Usarlo en scripts</b></summary>
+
+```bash
+# escanea, lo enseña y sale
+python netspectre.py --plain -t 192.168.1.0/24
+
+# el informe en JSON
+python netspectre.py --plain --json -t 192.168.1.0/24 > informe.json
+
+# falla si hay algún peligro
+python netspectre.py --plain -t 192.168.1.0/24 --max-high 0
 ```
 
-Para usar `fingerprint` instala lo único que necesita:
+</details>
+
+<details>
+<summary><b>Reconocer qué hay en cada web</b></summary>
+
+NetSpectre funciona sin instalar nada más. Si quieres que además reconozca routers, discos en red y otros paneles web, instala esto:
 
 ```bash
 pip install -r requirements.txt
 ```
 
----
+</details>
 
-## 🖥️ Así se ve
+<details>
+<summary><b>Cómo funciona</b></summary>
 
-```text
-netspectre (192.168.1.0/24) > ports
-  [✓] 192.168.1.1      80/tcp     http           HTTP/1.1 200 OK · TP-LINK Httpd
-  [✓] 192.168.1.77     22/tcp     ssh            SSH-2.0-OpenSSH_9.2p1
-  [✓] 192.168.1.77     445/tcp    microsoft-ds   [RISK:smb]
-  [✓] 192.168.1.150    6379/tcp   redis          [RISK:redis]
+- **Aparatos:** llama a unos cuantos puertos de cada dirección. Si alguien acepta o rechaza la llamada, está encendido. Los que se esconden salen por la tabla de vecinos del sistema (ARP).
+- **Puertos:** se conecta a cada uno y lee lo que contesta. En UDP solo cuenta como abierto si contesta.
+- **Qué es cada cosa:** lo deduce por el nombre, la marca y los puertos. Puede equivocarse.
+- **El panel:** solo se abre desde tu ordenador, con una clave nueva cada vez, y solo escanea redes privadas. Lo que encuentra no sale de tu ordenador.
 
-  [!] 2 risky exposure(s): 2 high, 0 medium
+</details>
 
-netspectre (192.168.1.0/24) > risks
-  SEV      HOST              PORT         SERVICE         REASON
-  HIGH     192.168.1.77      445/tcp      microsoft-ds    SMB: EternalBlue/WannaCry vector
-           ↳ fix: disable SMBv1, keep patched, require signing, restrict with host firewall
-  HIGH     192.168.1.150     6379/tcp     redis           often deployed without auth
-           ↳ fix: set 'requirepass', bind 127.0.0.1, enable ACLs
-```
+<details>
+<summary><b>Tocar el código</b></summary>
 
-¿Quieres probarlo sin escanear nada? Abre [`index.html`](index.html): es una demo con una red simulada.
-
----
-
-## 🧾 Comandos
-
-| Comando | Qué hace |
-|---|---|
-| `hosts [red]` | Busca los dispositivos encendidos |
-| `ports [red\|ip] [puertos]` | Mira los puertos TCP abiertos y lo que dice cada servicio |
-| `udp [red\|ip] [puertos]` | Lo mismo con UDP (DNS, NTP, SNMP…) |
-| `fingerprint [red\|ip] [puertos]` | Identifica qué web o panel hay detrás de cada puerto HTTP |
-| `risks [high\|medium]` | Tabla con todo lo peligroso y cómo arreglarlo |
-| `risks md\|csv [archivo]` | Exporta los riesgos para tenerlos en una lista |
-| `save [archivo.json]` | Guarda todo en un JSON |
-| `set [opción] [valor]` | Cambia objetivo, timeouts, hilos… |
-| `profile save\|load\|list` | Guarda tu configuración para la próxima vez |
-| `status` · `osint` · `history` | Resumen de la sesión, info local y comandos usados |
-| `help [comando]` | Ayuda |
-
-Los puertos se escriben así: `top100` (por defecto), `all`, `22,80,443`, `8000-8100`.
-
-`Ctrl+C` corta el escaneo al momento y te deja lo que ya había encontrado.
-
-Todos los comandos con ejemplos: [**guía de comandos**](guide.html).
-
----
-
-## 🤖 Sin consola (scripts y CI)
+- `netspectre.py`: el escáner y la consola
+- `panel.py`: lo que sirve el panel
+- `index.html`: el panel, que también es la demo
+- `http_fingerprinter.py`: reconoce las webs
+- `marcas.txt`: fabricantes, de la lista de Wireshark
+- `dev/`: rehace la demo, la guía y las marcas
 
 ```bash
-# escanea y sale
-python netspectre.py --plain -t 192.168.1.0/24
-
-# informe JSON limpio para jq
-python netspectre.py --plain --json -t 192.168.1.0/24 2>/dev/null | jq '.risk_summary'
-
-# con UDP y puertos concretos
-python netspectre.py --plain -t 192.168.1.1 --ports 22,80,445 --udp
-
-# falla (exit 1) si hay algún riesgo alto: útil en un pipeline
-python netspectre.py --plain -t 10.0.0.0/24 --max-high 0
+pip install pytest aiohttp
+python -m pytest
 ```
 
----
-
-## 🔬 Cómo funciona
-
-- **Hosts:** prueba varios puertos de cada IP. Si el puerto acepta o rechaza la conexión, el equipo está encendido. Después mira la tabla ARP del sistema para pillar los que tienen firewall.
-- **Puertos TCP:** conecta a cada puerto y lee lo que dice el servicio (`SSH-2.0…`, `220 vsFTPd…`). En HTTP manda un `HEAD /` y enseña la cabecera `Server`.
-- **UDP:** manda paquetes que cada servicio entiende (una consulta DNS, una petición NTP…). Solo cuenta como abierto si responde.
-- **Fingerprint:** motor async con `aiohttp` que puntúa cabeceras, HTML y rutas típicas (hasta 100 %).
-- **Riesgos:** un catálogo de servicios peligrosos con el motivo y el arreglo de cada uno.
-
----
-
-## 📂 Archivos
-
-```text
-netspectre.py          # la herramienta (solo librería estándar)
-http_fingerprinter.py  # motor de fingerprint HTTP (necesita aiohttp)
-index.html             # demo en el navegador con red simulada
-guide.html             # guía visual de comandos
-tests/                 # 91 tests con pytest
-```
-
-Para pasar los tests: `pip install pytest aiohttp` y luego `python -m pytest`.
-
----
-
-<div align="center">
-
-Software libre, tal cual, sin garantías. Úsalo con cabeza y solo donde tengas permiso.
-
-</div>
+</details>

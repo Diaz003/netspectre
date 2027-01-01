@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 r"""
-NetSpectre — local network auditing toolkit with an interactive REPL.
+NetSpectre: mira qué aparatos hay en tu red, qué tienen abierto y cómo cerrarlo.
 
-Free software, provided "AS-IS" with no warranty: the author is not liable for
-misuse, damage or consequences. Run only against networks you are permitted to test.
+Sin opciones abre un panel en el navegador (panel.py); con --console, la consola.
+Software libre, tal cual y sin garantías. Úsalo solo en redes tuyas o con permiso.
 """
 
 from __future__ import annotations
@@ -13,24 +13,26 @@ import argparse
 import asyncio
 import concurrent.futures as cf
 import csv
+import difflib
 import errno
 import ipaddress
 import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import signal
 import socket
 import struct
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 from dataclasses import dataclass, field
 
-__version__ = "2.0.1"
-__author__ = "NetSpectre Team"
+__version__ = "3.0.0"
 
 # ============================================================
 #  ANSI visual layer
@@ -46,6 +48,7 @@ class Ansi:
 
     def __init__(self, color: bool) -> None:
         self.ok = color
+        self.quiet = False   # el panel escanea sin escribir en la ventana
 
     def __getattr__(self, name: str) -> str:
         return _ANSI[name] if self.ok else ""
@@ -95,30 +98,43 @@ def pad(text: str, width: int) -> str:
     return text + " " * max(0, width - vlen(text))
 
 
-def paint(ansi: Ansi, template: str, **kw: str) -> str:
-    """template uses {bold}, {red}, ... and !r! to reset; kwargs fill plain values."""
-    base = {k: getattr(ansi, v) for k, v in {
-        "bold": "bold", "dim": "dim", "red": "red", "green": "green", "yellow": "yellow",
-        "blue": "blue", "magenta": "magenta", "cyan": "cyan", "gray": "gray",
-        "b_red": "bright_red", "b_green": "bright_green", "b_yellow": "bright_yellow",
-        "b_blue": "bright_blue", "b_magenta": "bright_magenta", "b_cyan": "bright_cyan",
-    }.items()}
-    base["r"] = ansi.reset
-    base.update(kw)
-    return template.format(**base)
-
-
 def c(ansi: Ansi, color: str, text: object) -> str:
     return (getattr(ansi, color) + str(text) + ansi.reset) if ansi.ok else str(text)
 
 
-BANNER = r"""
-   _   _ _____ _____ ____  ____  _____ ____ _____ ____  _____
-  | \ | | ____|_   _/ ___||  _ \| ____/ ___|_   _|  _ \| ____|
-  |  \| |  _|   | | \___ \| |_) |  _|| |     | | | |_) |  _|
-  | |\  | |___  | |  ___) |  __/| |__| |___  | | |  _ <| |___
-  |_| \_|_____| |_| |____/|_|   |_____\____| |_| |_| \_\_____|
-"""
+# El fantasma, en pixel art: cada letra de la consola son dos píxeles
+GHOST = (
+    "....WWWWWW....",
+    "..WWWWWWWWWL..",
+    ".WWWWWWWWWWLL.",
+    ".WWkkWWWkkWLL.",
+    "WWWkkWWWkkWWLL",
+    "WWWWWWWWWWWWLL",
+    "WWWWWWkWWWWWLL",
+    "WWWWWWWWWWWWLL",
+    "WWWWWWWWWWWLLL",
+    "WWWWWWWWWWWLLL",
+    "WW.WWW.WWWL.LL",
+    "W...W...WL...L",
+)
+_GHOST_COLORS = {"W": 231, "L": 158, "k": 16}
+
+
+def ghost_lines() -> list[str]:
+    """El fantasma listo para imprimir, con colores de la paleta de 256."""
+    lines = []
+    for top, bottom in zip(GHOST[::2], GHOST[1::2]):
+        line = ""
+        for t, b in zip(top, bottom):
+            fg, bg = _GHOST_COLORS.get(t), _GHOST_COLORS.get(b)
+            if fg is None and bg is None:
+                line += " "
+            elif fg is None:
+                line += f"\033[38;5;{bg}m▄\033[0m"
+            else:
+                line += f"\033[38;5;{fg}m" + (f"\033[48;5;{bg}m" if bg is not None else "") + "▀\033[0m"
+        lines.append(line)
+    return lines
 
 
 def _fix_output_encoding() -> None:
@@ -142,48 +158,56 @@ def _fix_output_encoding() -> None:
 
 
 def draw_banner(ansi: Ansi) -> None:
-    print(c(ansi, "cyan", BANNER))
-    print(
-        f"        {ansi.bold}{ansi.b_magenta}NetSpectre{ansi.reset}"
-        f" {ansi.gray}v{__version__}{ansi.reset}"
-        f"  {ansi.dim}~{ansi.reset}  {ansi.gray}local network auditing toolkit{ansi.reset}\n"
-    )
-    print(
-        c(
-            ansi,
-            "yellow",
-            "  [!] Free software, provided \"AS-IS\" — no warranty of any kind.\n"
-            "  [!] The author accepts no liability for misuse, damage or consequences of its use.\n",
-        )
-    )
+    """El fantasma y el nombre. Sin colores, solo el nombre."""
+    text = ["", f"{ansi.bold}NetSpectre{ansi.reset} {ansi.gray}{__version__}{ansi.reset}",
+            f"{ansi.gray}Mira quién hay en tu red y qué tiene abierto.{ansi.reset}",
+            f"{ansi.gray}Solo en redes tuyas o con permiso.{ansi.reset}", "", ""]
+    try:
+        "▀▄".encode(sys.stdout.encoding or "ascii")
+        art = ghost_lines() if ansi.ok else []
+    except (UnicodeEncodeError, LookupError):
+        art = []
+    print()
+    if art:
+        for left, right in zip(art, text):
+            print(f"  {left}   {right}")
+    else:
+        for line in text[1:4]:
+            print(f"  {line}")
+    print()
 
 
-RULE = "─" * 78
+def columns() -> int:
+    """Lo ancha que es la ventana. En una estrecha (un móvil, media pantalla) las tablas se doblan."""
+    return shutil.get_terminal_size((79, 24)).columns
 
 
-def box_title(ansi: Ansi, text: str) -> str:
-    inner = f" {text.upper()} "
-    return f"{ansi.bold}{ansi.cyan}┌{inner.center(78, '─')}┐{ansi.reset}"
+NARROW = 72
+
+
+def box_title(ansi: Ansi, text: str) -> None:
+    print(f"\n  {ansi.bold}{text}{ansi.reset}\n  {ansi.gray}{'─' * max(10, min(74, columns() - 5))}{ansi.reset}")
+
+
+def _say(ansi: Ansi, color: str, mark: str, msg: str) -> None:
+    if not ansi.quiet:
+        print(f"  {getattr(ansi, color)}{mark}{ansi.reset} {msg}")
 
 
 def info(ansi: Ansi, msg: str) -> None:
-    print(f"  {ansi.cyan}[+]{ansi.reset} {msg}")
+    _say(ansi, "cyan", "·", msg)
 
 
 def warn(ansi: Ansi, msg: str) -> None:
-    print(f"  {ansi.yellow}[!]{ansi.reset} {msg}")
+    _say(ansi, "yellow", "!", msg)
 
 
 def error(ansi: Ansi, msg: str) -> None:
-    print(f"  {ansi.red}[x]{ansi.reset} {msg}")
+    _say(ansi, "red", "x", msg)
 
 
 def ok(ansi: Ansi, msg: str) -> None:
-    print(f"  {ansi.green}[✓]{ansi.reset} {msg}")
-
-
-def debug(ansi: Ansi, msg: str) -> None:
-    print(f"  {ansi.gray}[·] {msg}{ansi.reset}")
+    _say(ansi, "green", "✓", msg)
 
 
 # ============================================================
@@ -196,6 +220,8 @@ TOP_PORTS = [
     2082, 2083, 2375, 2376, 3000, 3268, 3306, 3389, 4443, 5000, 5060, 5432,
     5555, 5900, 5901, 5984, 6379, 6443, 6667, 8000, 8008, 8080, 8081, 8443,
     8888, 9000, 9200, 9418, 11211, 161, 179, 500, 4500, 1719, 5061, 5038,
+    # estos ayudan a saber qué es cada aparato: cámara, domótica, Chromecast, impresora, Plex, iPhone
+    554, 1883, 8009, 8123, 9100, 32400, 62078,
 ]
 
 SERVICE_HINTS = {
@@ -208,6 +234,10 @@ SERVICE_HINTS = {
     5061: "sips", 5432: "postgresql", 5555: "adb", 5900: "vnc", 5901: "vnc-1",
     6379: "redis", 6443: "k8s-api", 8000: "http-alt", 8080: "http-proxy",
     8443: "https-alt", 9000: "cslistener", 9200: "elasticsearch", 11211: "memcached",
+    465: "smtps", 554: "rtsp", 993: "imaps", 995: "pop3s", 1194: "openvpn", 1883: "mqtt",
+    4443: "https-alt", 5984: "couchdb", 8008: "http-alt", 8009: "chromecast", 8081: "http-alt",
+    8123: "home-assistant", 8888: "http-alt", 9100: "jetdirect", 9418: "git", 32400: "plex",
+    62078: "iphone-sync",
 }
 
 BANNER_PORTS = {21, 22, 25, 79, 110, 143, 587, 5900}   # services that talk first
@@ -254,35 +284,34 @@ def _refuse_fast(sock: socket.socket, timeout: float) -> None:
                None, 0, ctypes.byref(done), None, None)
 
 # ---------------------------------------------------------------------------
-#  Risk catalog: services whose exposure deserves a warning in the audit.
-#    port -> (level, tag, reason)
-#    level: "high"   — service unauthenticated/unencrypted by design or a
-#                      known attack vector; treat as critical on a LAN
-#           "medium" — sensitive data plane or admin interface; verify exposure
+#  Catálogo de riesgos: servicios que conviene no dejar a la vista.
+#    puerto -> (nivel, etiqueta, motivo)
+#    nivel: "high"   — sin contraseña o sin cifrar de serie, o con ataques conocidos
+#           "medium" — datos o paneles delicados: hay que mirar cómo está puesto
 # ---------------------------------------------------------------------------
 RISK_PORTS: dict[int, tuple[str, str, str]] = {
     # -- high --
-    23:   ("high", "telnet", "plaintext protocol: exposes credentials and the whole session"),
-    5555: ("high", "adb", "Android Debug Bridge: frequently allows an unauthenticated shell"),
-    623:  ("high", "ipmi", "IPMI/BMC: hash capture and default-credential abuse"),
-    6379: ("high", "redis", "often deployed without auth (requirepass unset)"),
-    11211:("high", "memcached", "unauthenticated memory dump; amplification-abuse vector"),
-    2375: ("high", "docker", "Docker API in plaintext: full host takeover"),
-    3389: ("high", "rdp", "exposed RDP: brute force and BlueKeep-style exploits"),
-    5900: ("high", "vnc", "VNC: weak auth, no encryption by default"),
-    5901: ("high", "vnc", "VNC: weak auth, no encryption by default"),
-    445:  ("high", "smb", "SMB: EternalBlue/WannaCry vector; never expose beyond the host"),
+    23:   ("high", "telnet", "Manda la contraseña sin cifrar: cualquiera en tu red puede leerla"),
+    5555: ("high", "adb", "Muchas veces deja entrar en el aparato sin contraseña"),
+    623:  ("high", "ipmi", "Se puede sacar la clave cifrada o probar la de fábrica"),
+    6379: ("high", "redis", "Muchas veces está puesta sin contraseña"),
+    11211:("high", "memcached", "No pide contraseña: cualquiera puede leer lo que guarda"),
+    2375: ("high", "docker", "Sin cifrar y sin contraseña: quien entre manda en el equipo"),
+    3389: ("high", "rdp", "Se pueden probar contraseñas, y sin actualizar tiene fallos graves"),
+    5900: ("high", "vnc", "Suele ir sin cifrar y con contraseñas flojas"),
+    5901: ("high", "vnc", "Suele ir sin cifrar y con contraseñas flojas"),
+    445:  ("high", "smb", "Por aquí entró WannaCry en equipos sin actualizar"),
     # -- medium --
-    21:   ("medium", "ftp", "plaintext credentials; anonymous access is common"),
-    139:  ("medium", "netbios", "legacy NetBIOS: leaks shares, users and machine info"),
-    161:  ("medium", "snmp", "SNMPv1/v2c default communities leak device config"),
-    1433: ("medium", "mssql", "database engine listening on the LAN"),
-    3306: ("medium", "mysql", "database engine listening on the LAN"),
-    5432: ("medium", "postgresql", "database engine listening on the LAN"),
-    2049: ("medium", "nfs", "NFS exports may be world-readable/mountable"),
-    5000: ("medium", "upnp", "UPnP: device control surface; check auth"),
-    6443: ("medium", "k8s-api", "Kubernetes API: verify anonymous/RBAC access"),
-    9200: ("medium", "elasticsearch", "cluster API without auth by default"),
+    21:   ("medium", "ftp", "Manda la contraseña sin cifrar, y a veces deja entrar sin ella"),
+    139:  ("medium", "netbios", "Enseña nombres de equipos, usuarios y carpetas"),
+    161:  ("medium", "snmp", "Enseña la configuración del aparato si sigue con la clave de fábrica"),
+    1433: ("medium", "mssql", "Está abierta a toda la red"),
+    3306: ("medium", "mysql", "Está abierta a toda la red"),
+    5432: ("medium", "postgresql", "Está abierta a toda la red"),
+    2049: ("medium", "nfs", "Puede que cualquiera las pueda abrir"),
+    5000: ("medium", "upnp", "Mira si pide contraseña al entrar"),
+    6443: ("medium", "k8s-api", "Comprueba que no acepte anónimos"),
+    9200: ("medium", "elasticsearch", "En versiones antiguas viene sin contraseña"),
 }
 
 
@@ -309,19 +338,19 @@ UDP_SERVICES = {
 
 UDP_RISK: dict[int, tuple[str, str, str]] = {
     # -- high --
-    69:   ("high", "tftp", "TFTP: no auth, no encryption — configs and firmware can be pulled"),
-    623:  ("high", "ipmi", "IPMI/BMC over UDP RMCP: hash capture and default credentials"),
+    69:   ("high", "tftp", "No pide contraseña: se pueden bajar configuraciones"),
+    623:  ("high", "ipmi", "Se puede sacar la clave cifrada o probar la de fábrica"),
     # -- medium --
-    123:  ("medium", "ntp", "NTP: monlist-style amplification if misconfigured"),
-    137:  ("medium", "netbios", "NetBIOS name service: leaks machine and domain info"),
-    138:  ("medium", "netbios", "NetBIOS datagram: leaks browsing/host info"),
-    161:  ("medium", "snmp", "SNMPv1/v2c default communities leak device config"),
-    162:  ("medium", "snmp", "SNMP traps: check community strings"),
-    514:  ("medium", "syslog", "unencrypted logs: information leak, injection surface"),
-    1900: ("medium", "ssdp", "SSDP/UPnP: device control surface; amplification vector"),
-    2049: ("medium", "nfs", "NFS over UDP: exports may be world-mountable"),
-    5060: ("medium", "sip", "SIP: enumeration and registration abuse on the LAN"),
-    11211:("medium", "memcached", "UDP interface: amplification abuse; check exposure"),
+    123:  ("medium", "ntp", "Mal configurado sirve para atacar a otros"),
+    137:  ("medium", "netbios", "Enseña el nombre del equipo y de su grupo"),
+    138:  ("medium", "netbios", "Enseña información del equipo"),
+    161:  ("medium", "snmp", "Enseña la configuración del aparato si sigue con la clave de fábrica"),
+    162:  ("medium", "snmp", "Revisa que la clave no sea la de fábrica"),
+    514:  ("medium", "syslog", "Van sin cifrar: se pueden leer o falsear"),
+    1900: ("medium", "ssdp", "En un router, deja que otros aparatos abran puertos"),
+    2049: ("medium", "nfs", "Puede que cualquiera las pueda abrir"),
+    5060: ("medium", "sip", "Se pueden probar usuarios y contraseñas"),
+    11211:("medium", "memcached", "Abierta por UDP sirve para atacar a otros"),
 }
 
 
@@ -425,55 +454,53 @@ def risk_of(port: int) -> tuple[str, str, str] | None:
 
 
 # ---------------------------------------------------------------------------
-#  Hardening tips: one concrete remediation per risk tag. Shown in 'risks'
-#  under each finding and exported in the JSON report as findings[].fix.
+#  Cómo arreglarlo: un consejo concreto por etiqueta. Sale en el panel, en
+#  'risks' y en los informes (findings[].fix).
 # ---------------------------------------------------------------------------
 REMEDIATIONS: dict[str, str] = {
-    "telnet": "disable the telnet daemon; use SSH with key-based auth instead",
-    "adb": "keep ADB on USB only ('adb usb'); never listen on tcp/5555; firewall the port",
-    "ipmi": "change default BMC credentials, enforce per-message auth, isolate in a management VLAN",
-    "redis": "set 'requirepass', bind 127.0.0.1, enable ACLs and rename FLUSHALL/CONFIG",
-    "memcached": "disable UDP (-U 0), bind to localhost/private VLAN, enable SASL auth",
-    "docker": "use the unix socket only; if TCP is required, enable TLS with client certs",
-    "rdp": "require NLA, enable account lockout + MFA/VPN, patch against BlueKeep",
-    "vnc": "tunnel over SSH/VPN, set a strong password, disable plaintext auth",
-    "smb": "disable SMBv1, keep patched, require signing, restrict with host firewall",
-    "netbios": "disable NetBIOS over TCP/IP if unused; block 137-139 outbound/inbound",
-    "snmp": "upgrade to SNMPv3 authPriv, remove public/private communities, ACL manager IPs",
-    "mssql": "bind to localhost/private VLAN, dedicated least-privilege accounts, TLS, firewall",
-    "mysql": "bind to localhost/private VLAN, dedicated least-privilege accounts, TLS, firewall",
-    "postgresql": "bind to localhost/private VLAN, dedicated least-privilege accounts, TLS, firewall",
-    "nfs": "prefer NFSv4+Kerberos, explicit exports (never *(rw)), root_squash enabled",
-    "upnp": "disable UPnP on the gateway if not required; audit port mappings",
-    "k8s-api": "enforce RBAC, disable anonymous auth, audit logging, expose via VPN/CA only",
-    "elasticsearch": "enable x-pack security (auth + TLS), bind to private interfaces only",
-    "ntp": "disable monlist ('restrict default noquery'), run a patched ntpd/chrony",
-    "syslog": "use TLS transport (rsyslog/syslog-ng gtls), rate-limit, validate senders",
-    "ssdp": "disable UPnP discovery; filter multicast 239.255.255.250:1900 at the switch",
-    "sip": "use SIPS/TLS, fail2ban on registrations, hide topology from untrusted LANs",
-    "tftp": "disable unless essential; chroot with read-only dirs; restrict source IPs",
-    "ftp": "replace with SFTP/FTPS; disable anonymous login; enforce TLS",
-    # -- v2.0: web management surfaces (from HTTP fingerprints) --
-    "web-luci": "bind LuCI to the LAN only, force HTTPS, use a strong root password and disable WAN access",
-    "web-webfig": "restrict WebFig to a management VLAN/IP list, keep RouterOS patched, disable unused services",
-    "web-hnap": "disable HNAP/remote management on D-Link gear; update firmware (known unauthenticated takeover vectors)",
-    "web-plain-http": "serve the admin panel over HTTPS, add auth (401+), and restrict access to a management VLAN",
+    "telnet": "Apaga Telnet y usa SSH, mejor con llave que con contraseña.",
+    "adb": "Usa la depuración solo por cable («adb usb») y apaga la inalámbrica cuando acabes.",
+    "ipmi": "Cambia la contraseña de fábrica y pon ese puerto en una red aparte.",
+    "redis": "Ponle contraseña («requirepass») y que escuche solo en 127.0.0.1.",
+    "memcached": "Que escuche solo en 127.0.0.1 y apaga el UDP («-U 0»).",
+    "docker": "Usa solo el socket del propio equipo. Si necesitas abrirlo, con TLS y certificados.",
+    "rdp": "Si no lo usas, apágalo en Configuración. Si lo usas, activa la autenticación a nivel de red y actualiza Windows.",
+    "vnc": "Ponle una contraseña larga y úsalo a través de SSH o una VPN.",
+    "smb": "Actualiza el equipo, apaga SMBv1 y comparte solo las carpetas que hagan falta, con contraseña.",
+    "netbios": "Apaga «NetBIOS sobre TCP/IP» en el adaptador de red si no tienes equipos muy antiguos.",
+    "snmp": "Apágalo si no lo usas. Si lo usas, pasa a SNMPv3 y quita las claves «public» y «private».",
+    "mssql": "Que escuche solo en 127.0.0.1, o permite solo las IP que la usan.",
+    "mysql": "Que escuche solo en 127.0.0.1 («bind-address»), o permite solo las IP que la usan.",
+    "postgresql": "Que escuche solo en localhost («listen_addresses»), o permite solo las IP que la usan.",
+    "nfs": "Comparte cada carpeta solo con las IP que la usan y deja «root_squash» activado.",
+    "upnp": "Ábrelo en el navegador para ver qué es. Si es UPnP y no lo usas, apágalo.",
+    "k8s-api": "Quita el acceso anónimo y deja entrar solo por VPN.",
+    "elasticsearch": "Activa la seguridad (usuario y TLS) y que escuche solo en la red privada.",
+    "ntp": "Actualízalo y añade «restrict default noquery».",
+    "syslog": "Mándalos por TLS y acepta solo los equipos que conoces.",
+    "ssdp": "Apaga UPnP en el router si no lo necesitas.",
+    "sip": "Usa SIP sobre TLS y contraseñas largas.",
+    "tftp": "Apágalo. Si lo necesitas, que sea solo de lectura y para IP concretas.",
+    "ftp": "Cámbialo por SFTP y quita la entrada sin contraseña.",
+    # -- paneles web, según lo que reconoce 'fingerprint' --
+    "web-luci": "Es el panel LuCI del router: ponle una contraseña larga, usa HTTPS y que no se abra desde internet.",
+    "web-webfig": "Es el panel de MikroTik: limita qué IP pueden entrar y actualiza RouterOS.",
+    "web-hnap": "Apaga la administración remota del router D-Link y actualízalo. Si ya no tiene actualizaciones, cámbialo.",
+    "web-plain-http": "Entra por HTTPS si el aparato lo permite y cambia la contraseña de fábrica.",
 }
 
 
 # ---------------------------------------------------------------------------
-#  v2.0: web-panel risk rules — evaluated over HTTP fingerprints collected
-#  by the 'fingerprint' command. All regexes precompiled at import time.
-#    rule-id -> (level, tag, matcher, reason)
-#    matcher runs against "service + title + evidence layers" of the endpoint
+#  Paneles web: reglas sobre lo que reconoce 'fingerprint'
+#    (nivel, etiqueta, patrón, motivo) — se mira en servicio + título + pistas
 # ---------------------------------------------------------------------------
 WEB_PANEL_RULES: tuple[tuple[str, str, re.Pattern[str], str], ...] = (
     ("high", "web-hnap", re.compile(r"\bHNAP1?\b|\bD-Link\b", re.I),
-     "D-Link HNAP SOAP interface exposed: known unauthenticated router-takeover vectors"),
+     "Router D-Link con HNAP a la vista: tiene fallos conocidos que dejan entrar sin contraseña"),
     ("medium", "web-luci", re.compile(r"\bLuCI\b|OpenWrt", re.I),
-     "OpenWrt LuCI admin panel exposed on the LAN"),
+     "Panel de un router OpenWrt, abierto a toda la red"),
     ("medium", "web-webfig", re.compile(r"\bWebFig\b|\bRouterOS\b|\bMikroTik\b", re.I),
-     "MikroTik WebFig/RouterOS admin interface exposed on the LAN"),
+     "Panel de un MikroTik, abierto a toda la red"),
 )
 # Plain-HTTP management detection: title/admin markers + cleartext scheme
 _RX_ADMIN_TITLE = re.compile(r"\badmin\b|\brouter\b|\bgateway\b|\blogin\b|\bmanagement\b", re.I)
@@ -498,7 +525,7 @@ def match_web_finding(fp: dict) -> tuple[str, str, str] | None:
              or any("WWW-Authenticate" in str(x)
                     for x in (fp.get("layers") or {}).get("status", [])))
     ):
-        return "medium", "web-plain-http", "HTTP management interface without TLS on the LAN"
+        return "medium", "web-plain-http", "Panel de administración sin cifrar: la contraseña viaja a la vista"
     return None
 
 
@@ -507,15 +534,114 @@ def fix_for(tag: str) -> str:
     return REMEDIATIONS.get(tag, "")
 
 
-def risk_badge(ansi: Ansi, port: int) -> str:
-    """Colored badge like [RISK:redis] / [warn:ftp]; '' when the port is benign."""
-    entry = RISK_PORTS.get(port) or UDP_RISK.get(port)
-    if not entry:
-        return ""
-    level, tag = entry[0], entry[1]
-    if level == "high":
-        return f"{ansi.bold}{ansi.b_red}[RISK:{tag}]{ansi.reset}"
-    return f"{ansi.yellow}[warn:{tag}]{ansi.reset}"
+# ---------------------------------------------------------------------------
+#  Para que se entienda: qué es cada puerto y qué parece cada aparato
+# ---------------------------------------------------------------------------
+PLAIN_NAMES: dict[int, str] = {
+    21: "Archivos por FTP", 22: "Terminal remota (SSH)", 23: "Terminal antigua (Telnet)",
+    25: "Correo", 53: "Nombres de internet (DNS)", 69: "Archivos por TFTP", 80: "Página web",
+    81: "Página web", 110: "Correo", 111: "Servicios de Linux (RPC)", 123: "Hora (NTP)",
+    135: "Servicios de Windows (RPC)", 137: "Nombre del equipo (NetBIOS)", 138: "NetBIOS",
+    139: "Carpetas compartidas, modo antiguo", 143: "Correo", 161: "Gestión del aparato (SNMP)",
+    443: "Página web segura", 445: "Carpetas compartidas", 465: "Correo", 500: "VPN (IPsec)",
+    514: "Registros (syslog)", 554: "Vídeo de cámara", 587: "Correo", 623: "Control del servidor (IPMI)",
+    631: "Impresora", 993: "Correo", 995: "Correo", 1194: "VPN (OpenVPN)",
+    1433: "Base de datos SQL Server", 1521: "Base de datos Oracle", 1723: "VPN antigua (PPTP)",
+    1883: "Mensajes de domótica (MQTT)", 1900: "Búsqueda de aparatos (UPnP)",
+    2049: "Carpetas compartidas (NFS)", 2375: "Control de Docker", 2376: "Control de Docker",
+    3000: "Web en pruebas", 3306: "Base de datos MySQL", 3389: "Escritorio remoto",
+    3702: "Búsqueda de aparatos", 4443: "Página web segura", 4500: "VPN (IPsec)",
+    5000: "Panel web o UPnP", 5060: "Telefonía (SIP)", 5061: "Telefonía (SIP)",
+    5353: "Búsqueda de aparatos (mDNS)", 5355: "Nombres de Windows (LLMNR)",
+    5432: "Base de datos PostgreSQL", 5555: "Depuración de Android (ADB)",
+    5900: "Control de pantalla (VNC)", 5901: "Control de pantalla (VNC)", 5984: "Base de datos CouchDB",
+    6379: "Base de datos Redis", 6443: "Control de Kubernetes", 8000: "Página web", 8008: "Página web",
+    8009: "Recibir vídeo (Chromecast)", 8080: "Página web", 8081: "Página web", 8123: "Home Assistant",
+    8443: "Página web segura", 8888: "Página web", 9000: "Página web", 9100: "Impresora",
+    9200: "Buscador Elasticsearch", 9418: "Repositorios Git", 11211: "Memoria caché (Memcached)",
+    32400: "Servidor Plex", 62078: "Sincronizar con iTunes",
+}
+
+KIND_LABELS = {
+    "router": "Router", "ordenador": "Ordenador", "movil": "Móvil o tableta", "impresora": "Impresora",
+    "tele": "Tele o Chromecast", "servidor": "Servidor o disco en red", "placa": "Raspberry Pi",
+    "hogar": "Aparato del hogar", "camara": "Cámara", "consola": "Consola", "aparato": "Aparato",
+}
+
+_NAME_HINTS = (
+    ("movil", r"iphone|ipad|android|galaxy|pixel-?\d|redmi|xiaomi|oneplus|huawei-p|\bm[oó]vil\b|phone"),
+    ("tele", r"\btv\b|-tv|tv-|bravia|roku|chromecast|firetv|webos|televis"),
+    ("impresora", r"print|epson|brother|canon|officejet|laserjet|deskjet|impresora"),
+    ("consola", r"\bps[345]\b|playstation|xbox|nintendo"),
+    ("camara", r"\bcam|camera|hikvision|reolink|\bdvr\b|\bnvr\b"),
+    ("servidor", r"\bnas\b|diskstation|synology|qnap|server|servidor|truenas|proxmox"),
+    ("placa", r"raspberry|raspi|\brpi"),
+    ("hogar", r"\bhue\b|bulb|bombilla|shelly|tasmota|esp[-_]|tuya|alexa|echo|sonos|roomba"),
+    ("router", r"router|gateway|openwrt|fritz\.?box|livebox"),
+    ("ordenador", r"desktop-|laptop|macbook|imac|\bpc\b|portatil|thinkpad"),
+)
+_VENDOR_HINTS = {
+    "movil": {"OPPO", "vivo", "realme", "OnePlus", "Motorola", "Honor", "Tecno", "Infinix", "Fairphone", "Nothing", "Nokia"},
+    "consola": {"Nintendo", "PlayStation", "Valve"},
+    "camara": {"Hikvision", "Dahua", "EZVIZ", "Reolink", "Axis", "Ring"},
+    "impresora": {"Epson", "Brother", "Kyocera", "Lexmark", "Ricoh", "Xerox", "Canon"},
+    "servidor": {"Synology", "QNAP"},
+    "placa": {"Raspberry Pi"},
+    "hogar": {"Espressif", "Tuya", "Shelly", "IKEA", "Netatmo", "iRobot", "Roborock", "Dyson", "Philips Hue",
+              "Sonos", "Bose", "Harman", "Arduino"},
+    "tele": {"Roku", "Hisense", "Vestel", "Skyworth"},
+}
+
+
+def guess_kind(ip: str, hostname: str, vendor: str, ports, gateway: str = "", me: str = "") -> str:
+    """Qué parece ser un aparato. Son pistas, no una certeza: si no hay, 'aparato'."""
+    if ip and ip == gateway:
+        return "router"
+    if ip and ip == me:
+        return "ordenador"
+    ports = set(ports)
+    for kind, rx in _NAME_HINTS:
+        if hostname and re.search(rx, hostname, re.I):
+            return kind
+    if 62078 in ports:
+        return "movil"           # solo lo abren los iPhone y los iPad
+    if 9100 in ports:
+        return "impresora"
+    if 8009 in ports:
+        return "tele"
+    for kind, vendors in _VENDOR_HINTS.items():
+        if vendor in vendors:
+            return kind
+    if 554 in ports:
+        return "camara"
+    if 32400 in ports:
+        return "servidor"
+    if 3389 in ports or 135 in ports:
+        return "ordenador"
+    return "aparato"
+
+
+def short_hostname(hostname: str) -> str:
+    """'nas.local' -> 'nas'; los nombres que solo repiten la IP no dicen nada."""
+    name = re.sub(r"\.(local|lan|home|home\.arpa|localdomain|internal)\.?$", "", hostname.strip(), flags=re.I)
+    return "" if re.fullmatch(r"[\d.\-_]+", name) else name
+
+
+def display_name(ip: str, hostname: str, vendor: str, kind: str, me: str = "") -> str:
+    """El nombre que se enseña: el suyo si lo tiene; si no, lo que parece."""
+    if ip and ip == me:
+        return "Este equipo"
+    name = short_hostname(hostname)
+    if name:
+        return name
+    if kind != "aparato":
+        return KIND_LABELS[kind]
+    return f"Aparato de {vendor}" if vendor else "Aparato sin nombre"
+
+
+def plain_name(port: int, service: str = "") -> str:
+    """'445' -> 'Carpetas compartidas'."""
+    return PLAIN_NAMES.get(port) or (service if service and service != "unknown" else "Servicio sin identificar")
 
 
 DEFAULT_HOST_TIMEOUT = 0.5
@@ -566,7 +692,7 @@ class HostRecord:
 
 
 class Session:
-    """Runtime state of the interactive console."""
+    """Lo que se ha encontrado y los ajustes. La comparten la consola y el panel."""
 
     def __init__(self, ansi: Ansi, color: bool, ping: bool) -> None:
         self.ansi = ansi
@@ -596,24 +722,25 @@ class Session:
         self.last_udp: dict[str, list[UdpResult]] = {}
         self.last_fingerprints: dict[str, dict] = {}   # "ip:port" -> fingerprint dict
         self.profile_name: str = ""
+        self.last_elapsed: float = 0.0
+        self.me: str = detect_local_ip()
+        self.gateway: str = default_gateway()
+        self.stop = threading.Event()        # el botón «Parar» del panel
+        self.listener = None                 # el panel se apunta aquí para ir contándolo
 
-    # ---------- dynamic prompt ----------
+    def aim(self) -> str:
+        """Lo que se va a mirar: lo que se haya elegido o, si no, la red de este equipo."""
+        return self.target or self.subnet
+
+    def emit(self, kind: str, **data) -> None:
+        if self.listener is not None:
+            self.listener(kind, data)
+
     def prompt(self) -> str:
         a = self.ansi
-        if a.ok:
-            base = f"{a.bold}{a.b_magenta}netspectre{a.reset}"
-            ctx = f"{a.gray}({a.reset}{a.cyan}{self.context()}{a.reset}{a.gray}){a.reset} "
-            arrow = f"{a.bold}{a.b_magenta}>{a.reset} "
-            return f"{base}{ctx}{arrow}"
-        return f"netspectre ({self.context()}) > "
-
-    def context(self) -> str:
-        parts = [self.target] if self.target else []
-        if self.port_range != "top100":
-            parts.append(f"ports={self.port_range}")
-        if self.profile_name:
-            parts.append(f"@{self.profile_name}")
-        return ":".join(parts) if parts else "no target"
+        profile = f" {a.yellow}@{self.profile_name}{a.reset}" if self.profile_name else ""
+        return (f"{a.bold}{a.b_green}netspectre{a.reset} {a.cyan}{self.aim()}{a.reset}{profile} "
+                f"{a.bold}{a.b_green}>{a.reset} ")
 
     def uptime(self) -> str:
         secs = int(time.time() - self.start_time)
@@ -627,7 +754,7 @@ class Session:
                 with open(self.log_path, "a", encoding="utf-8", errors="replace") as fh:
                     fh.write(line.rstrip("\n") + "\n")
             except OSError as exc:
-                error(self.ansi, f"log write failed: {exc}")
+                error(self.ansi, f"no he podido escribir el registro: {exc}")
 
 
 # ============================================================
@@ -652,10 +779,6 @@ def detect_default_subnet() -> str:
         return str(ipaddress.ip_network(f"{detect_local_ip()}/24", strict=False))
     except (OSError, ValueError):
         return "192.168.1.0/24"
-
-
-def local_ip() -> str:
-    return detect_local_ip()
 
 
 def resolve_ptr(ip: str, timeout: float = 0.4) -> str:
@@ -796,22 +919,22 @@ def parse_ports(spec: str) -> list[int]:
             try:
                 a, b = int(lo), int(hi)
             except ValueError:
-                raise ValueError(f"invalid port range: {part!r}") from None
+                raise ValueError(f"rango de puertos no válido: {part!r}") from None
             if not (0 < a <= b <= 65535):
-                raise ValueError(f"port range out of bounds: {part!r}")
+                raise ValueError(f"rango de puertos fuera de límites: {part!r}")
             if b - a > 65535:
-                raise ValueError(f"range too large: {part!r}")
+                raise ValueError(f"rango demasiado grande: {part!r}")
             ports.update(range(a, b + 1))
         else:
             try:
                 p = int(part)
             except ValueError:
-                raise ValueError(f"invalid port: {part!r}") from None
+                raise ValueError(f"puerto no válido: {part!r}") from None
             if not (1 <= p <= 65535):
-                raise ValueError(f"port out of range: {p}")
+                raise ValueError(f"puerto fuera de límites: {p}")
             ports.add(p)
     if not ports:
-        raise ValueError("no ports given")
+        raise ValueError("no has puesto ningún puerto")
     return sorted(ports)
 
 
@@ -893,69 +1016,145 @@ def _arp_entries() -> list[tuple[str, str, str]]:
     return rows
 
 
+_EXTRA_VENDORS = {"525400": "QEMU/KVM", "0A0027": "VirtualBox"}   # no están en la lista oficial
+_VENDORS: dict[str, str] = {}
+
+
+def _data_file(name: str) -> str:
+    """Un archivo que viene con el programa: al lado del código, o instalado con pip."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for folder in (here, os.path.join(sys.prefix, "share", "netspectre")):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def vendor_of(mac: str) -> str:
+    """Marca del aparato según su MAC ('' si no se conoce). Lee marcas.txt una vez."""
+    if not _VENDORS:
+        _VENDORS.update(_EXTRA_VENDORS)
+        path = _data_file("marcas.txt")
+        if path:
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    name, sep, prefixes = line.rstrip("\n").partition("=")
+                    if sep and not line.startswith("#"):
+                        _VENDORS.update(dict.fromkeys(prefixes.split(), name))
+    return _VENDORS.get(re.sub(r"[^0-9A-Fa-f]", "", mac)[:6].upper(), "")
+
+
+def is_private_mac(mac: str) -> bool:
+    """MAC inventada por el aparato (los móviles lo hacen para que no los sigan)."""
+    try:
+        return bool(int(mac[:2], 16) & 2)
+    except ValueError:
+        return False
+
+
+def default_gateway() -> str:
+    """IP del router según el sistema ('' si no se puede saber)."""
+    if _IS_WIN:
+        cmd, rx = ["route", "print", "-4", "0.0.0.0"], r"0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+(?:\.\d+){3})"
+    elif shutil.which("ip"):
+        cmd, rx = ["ip", "-4", "route", "show", "default"], r"default via (\d+(?:\.\d+){3})"
+    else:
+        cmd, rx = ["route", "-n", "get", "default"], r"gateway: (\d+(?:\.\d+){3})"
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=5).stdout  # noqa: S603
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    found = re.search(rx, out)
+    return found.group(1) if found else ""
+
+
+def local_subnets() -> list[str]:
+    """Las redes de este equipo, primero la que sale a internet."""
+    nets = [detect_default_subnet()]
+    try:
+        ips = socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        ips = []
+    for ip in ips:
+        net = str(ipaddress.ip_network(f"{ip}/24", strict=False))
+        if net not in nets and not ip.startswith(("127.", "169.254.")):
+            nets.append(net)
+    return nets
+
+
 def arp_table() -> dict[str, tuple[str, str]]:
-    """Best-effort MAC/vendor from the local ARP cache (ip/arp across platforms)."""
-    return {ip: (mac, OUI.get(mac[:8], "")) for ip, mac, _ in _arp_entries()
+    """MAC y marca de los vecinos que conoce el sistema (ip/arp en cada plataforma)."""
+    return {ip: (mac, vendor_of(mac)) for ip, mac, _ in _arp_entries()
             if mac not in BOGUS_MACS}
 
 
-OUI = {
-    "00:50:56": "VMware", "00:0C:29": "VMware", "00:1C:14": "VMware",
-    "00:1A:11": "Google", "B8:27:EB": "Raspberry Pi", "DC:A6:32": "Raspberry Pi",
-    "E4:5F:01": "Raspberry Pi", "00:1A:2B": "Ayecom", "00:1B:63": "Apple",
-    "AC:DE:48": "Apple", "F0:18:98": "Apple", "3C:22:FB": "Apple",
-    "00:1D:7E": "Cisco", "00:26:9E": "Cisco", "F8:66:C2": "TP-Link",
-    "50:C7:BF": "TP-Link", "C0:25:E9": "TP-Link", "8C:85:90": "Apple",
-    "00:17:88": "Signify (Philips Hue)", "00:1E:52": "Espressif",
-    "24:0A:C4": "Espressif", "5C:CF:7F": "Espressif", "BC:DD:C2": "Espressif",
-    "00:E0:4C": "Realtek", "52:54:00": "QEMU/KVM", "00:16:3E": "Xen",
-    "00:03:93": "Parallels", "00:1C:42": "Parallels", "0A:00:27": "VirtualBox",
-    "08:00:27": "VirtualBox", "00:15:5D": "Hyper-V", "00:1D:D8": "Microsoft",
-}
-
-
 # ============================================================
-#  Scans
+#  Escaneos
 # ============================================================
 
 def _cancel_pool(pool: cf.ThreadPoolExecutor) -> None:
-    """Ctrl+C: drop every queued probe so the console answers right away
-    (only the probes already in flight are left to finish)."""
+    """Ctrl+C: tira lo que quedaba en la cola para contestar al momento
+    (solo terminan las pruebas que ya estaban en marcha)."""
     try:
         pool.shutdown(wait=False, cancel_futures=True)
-    except TypeError:  # Python 3.8 has no cancel_futures
+    except TypeError:  # Python 3.8 no tiene cancel_futures
         pool.shutdown(wait=False)
 
 
+class Progress:
+    """La barra de una sola línea de la consola. Con --plain o sin terminal no sale."""
+
+    def __init__(self, session: Session, label: str, total: int) -> None:
+        self.session, self.label, self.total = session, label, max(1, total)
+        self.done, self.last, self.extra = 0, 0.0, ""
+        self.live = not session.ansi.quiet and sys.stdout.isatty()
+
+    def step(self, extra: str = "") -> None:
+        """Una prueba más. También mira si alguien ha pulsado «Parar» en el panel."""
+        self.done += 1
+        self.extra = extra
+        if self.session.stop.is_set():
+            raise KeyboardInterrupt
+        now = time.time()
+        if now - self.last < 0.1 and self.done < self.total:
+            return
+        self.last = now
+        self.session.emit("progress", done=self.done, total=self.total)
+        if self.live:
+            a, part = self.session.ansi, self.done / self.total
+            bar = "█" * int(part * 24) + "░" * (24 - int(part * 24))
+            text = f"{self.label}  {a.b_green}{bar}{a.reset} {int(part * 100):>3} %  {a.gray}{extra}{a.reset}"
+            print("\r  " + pad(text, 76), end="", flush=True)
+
+    def clear(self) -> None:
+        if self.live:
+            print("\r" + " " * 79 + "\r", end="", flush=True)
+
+
 def scan_hosts(session: Session, target: str) -> list[HostRecord]:
-    """Find live hosts. A host is up when a TCP probe on PROBE_PORTS connects *or*
-    is refused (RST), when it answers ICMP (ping_sweep), or — on the local LAN —
-    when it answered ARP during the sweep, which catches firewalled devices."""
+    """Busca los aparatos encendidos. Uno está encendido si acepta *o rechaza* una
+    conexión en PROBE_PORTS, si contesta al ping (ping_sweep) o si, estando en la
+    misma red, contestó al ARP: así salen también los que tienen cortafuegos."""
     a = session.ansi
     try:
         net = ipaddress.ip_network(target, strict=False)
     except ValueError as exc:
-        error(a, f"invalid target: {exc}")
+        error(a, f"objetivo no válido: {exc}")
         return []
     addrs = [net.network_address] if net.num_addresses == 1 else list(net.hosts())
     total = len(addrs)
     if total > 4096:
-        warn(a, f"target spans {total} addresses; consider a tighter range")
-    print()
-    info(a, f"probing {total} host(s) on {c(a, 'white', target)} "
-            f"({'icmp + ' if session.ping_sweep else ''}tcp probes + arp cache)...")
-    info(a, f"workers={session.host_workers} timeout={session.host_timeout}s "
-            f"ping-sweep={'on' if session.ping_sweep else 'off'}")
-    print()
+        warn(a, f"son {total} direcciones: va a tardar. Prueba con una red más pequeña")
 
     records: dict[str, HostRecord] = {str(ip): HostRecord(ip=str(ip)) for ip in addrs}
     arp_before = {ip: mac for ip, mac, _ in _arp_entries()}
     raw_warned = threading.Event()
-    progress = [False]
     started = time.time()
+    found = 0
+    progress = Progress(session, "Buscando aparatos", total)
 
     def check(ip: str) -> str | None:
-        """PTR name ('' when there is none) if the host answers, else None."""
+        """Nombre del equipo ('' si no tiene) si contesta; None si no."""
         alive = False
         if session.ping_sweep:
             try:
@@ -964,129 +1163,96 @@ def scan_hosts(session: Session, target: str) -> list[HostRecord]:
                 session.ping_sweep = False
                 if not raw_warned.is_set():
                     raw_warned.set()
-                    warn(a, "raw sockets need root/administrator; using TCP probes only")
+                    warn(a, "el ping necesita permisos de administrador: sigo sin él")
             except OSError:
                 pass
         if not alive:
             alive = any(tcp_alive(ip, port, session.host_timeout) for port in PROBE_PORTS)
         return resolve_ptr(ip) if alive else None
 
-    def clear_progress() -> None:
-        if progress[0]:
-            print("\r" + " " * 60 + "\r", end="")
-            progress[0] = False
-
     def mark_up(ip: str, hostname: str, mac: str = "", via: str = "") -> None:
+        nonlocal found
         rec = records[ip]
         rec.alive, rec.hostname = True, hostname
         if mac and mac not in BOGUS_MACS:
-            rec.mac, rec.vendor = mac, OUI.get(mac[:8], "")
-        extras = [x for x in (rec.hostname, rec.mac + (f" ({rec.vendor})" if rec.vendor else "")) if x]
-        suffix = f" {a.gray}— {' · '.join(extras)}{a.reset}" if extras else ""
-        how = f" {a.gray}(arp){a.reset}" if via else ""
-        clear_progress()
-        print(f"  {a.green}[✓]{a.reset} {pad(c(a, 'white', ip), 16)} {c(a, 'b_green', 'up')}{how}{suffix}")
+            rec.mac, rec.vendor = mac, vendor_of(mac)
+        found += 1
+        session.emit("host", host=rec)
         session.log(f"HOST-UP {ip} {rec.hostname} {rec.mac} {via}".rstrip())
 
     def finish(complete: bool) -> list[HostRecord]:
         alive = sorted((r for r in records.values() if r.alive),
                        key=lambda r: ipaddress.ip_address(r.ip))
         session.last_hosts = alive
-        session.hosts_target = str(net) if complete else ""  # partial lists are never reused
+        session.hosts_target = str(net) if complete else ""  # una lista a medias no se reutiliza
         return alive
 
     with cf.ThreadPoolExecutor(max_workers=session.host_workers) as pool:
         futs = {pool.submit(check, str(ip)): str(ip) for ip in addrs}
         try:
-            for done_count, fut in enumerate(cf.as_completed(futs), start=1):
+            for fut in cf.as_completed(futs):
                 ip = futs[fut]
                 session.ips_scanned += 1
                 try:
                     hostname = fut.result()
-                except Exception:  # noqa: BLE001 - a single probe failure is non-fatal
+                except Exception:  # noqa: BLE001 - que falle una prueba no para el resto
                     hostname = None
                 if hostname is not None:
                     mark_up(ip, hostname, arp_before.get(ip, ""))
-                if total > 64 and done_count % 64 == 0:
-                    up = sum(1 for r in records.values() if r.alive)
-                    print(f"\r  {a.gray}… {done_count}/{total} ({done_count * 100 // total}%) · "
-                          f"up={up}{a.reset}", end="", flush=True)
-                    progress[0] = True
+                progress.step(f"{found} {'encontrado' if found == 1 else 'encontrados'}")
         except KeyboardInterrupt:
             _cancel_pool(pool)
-            clear_progress()
+            progress.clear()
             finish(complete=False)
             raise
-    clear_progress()
 
-    # ARP pass: the sweep made the OS resolve every on-link address, so a neighbour
-    # that answered ARP is up even when its firewall silently dropped our SYNs.
-    # Only entries created by this sweep (or confirmed REACHABLE) count: old cache
-    # entries may belong to devices that already left the network.
+    # Repaso del ARP: al probar cada IP el sistema ha preguntado por ella, así que un
+    # vecino que contestó está encendido aunque su cortafuegos no diga nada. Solo valen
+    # las entradas nuevas (o REACHABLE): las viejas pueden ser de aparatos que ya no están.
     for ip, mac, state in _arp_entries():
         rec = records.get(ip)
         if rec is None or mac in BOGUS_MACS:
             continue
         if rec.alive:
             if not rec.mac:
-                rec.mac, rec.vendor = mac, OUI.get(mac[:8], "")
+                rec.mac, rec.vendor = mac, vendor_of(mac)
+                session.emit("host", host=rec)
         elif ip not in arp_before or state == "REACHABLE":
             mark_up(ip, resolve_ptr(ip), mac, via="arp")
 
+    progress.clear()
     alive = finish(complete=True)
-    elapsed = time.time() - started
-    print()
-    info(a, f"scan complete in {elapsed:.1f}s — "
-            f"{c(a, 'b_green', str(len(alive)))} host(s) up of {total}")
-    if not alive:
-        warn(a, "no live hosts found; try 'set ping_sweep on', raise timeouts, or check the subnet")
+    session.last_elapsed = time.time() - started
     return alive
 
 
-def print_hosts_table(ansi: Ansi, hosts: list[HostRecord]) -> None:
-    if not hosts:
-        warn(ansi, "no host list in memory — run 'hosts' on a target first")
-        return
-    print()
-    print(box_title(ansi, f"active hosts ({len(hosts)})"))
-    print(f"  {ansi.bold}{'IP':<17} {'STATE':<7} {'HOSTNAME':<28} {'MAC':<18} {'VENDOR'}{ansi.reset}")
-    print(f"  {ansi.gray}{RULE}{ansi.reset}")
-    for h in hosts:
-        state = c(ansi, "b_green", "up")
-        print(f"  {h.ip:<17} {pad(state, 7)} {h.hostname[:27]:<28} {h.mac:<18} {h.vendor}")
-    print(f"  {ansi.gray}{RULE}{ansi.reset}\n")
-
-
 def _live_ips(session: Session, target: str) -> list[str]:
-    """Addresses to audit: a single IP as-is; for a CIDR, the live hosts from
-    'hosts' — reused only when that list belongs to this very network (and was
-    not interrupted), otherwise discovery runs first. ValueError on bad input."""
+    """Direcciones que hay que mirar: una IP suelta, tal cual; una red, sus aparatos
+    encendidos. La lista de 'hosts' solo se reutiliza si es de esa misma red y está
+    entera; si no, se busca primero. ValueError si el objetivo no vale."""
     net = ipaddress.ip_network(target, strict=False)
     if "/" not in target:
         return [str(net.network_address)]
     if session.last_hosts and session.hosts_target == str(net):
         return [h.ip for h in session.last_hosts]
-    warn(session.ansi, f"no host list in memory for {net} — running host discovery first")
     return [h.ip for h in scan_hosts(session, target)]
 
 
 def scan_ports(session: Session, target: str, port_list: list[int]) -> dict[str, list[PortResult]]:
+    """Prueba cada puerto TCP de cada aparato y se queda con los abiertos."""
     a = session.ansi
     try:
         ips = _live_ips(session, target)
     except ValueError:
-        error(a, f"invalid target: {target!r}")
+        error(a, f"objetivo no válido: {target!r}")
         return {}
     if not ips:
-        warn(a, "no targets to audit")
         return {}
-    print()
-    info(a, f"auditing {len(ips)} host(s) × {len(port_list)} port(s) "
-            f"= {c(a, 'white', str(len(ips) * len(port_list)))} probes "
-            f"(workers={session.port_workers}, timeout={session.port_timeout}s)")
-    print()
     results: dict[str, list[PortResult]] = {}
     started = time.time()
+    found = 0
+    progress = Progress(session, "Mirando puertos", len(ips) * len(port_list))
+    session.emit("progress", done=0, total=progress.total)
 
     with cf.ThreadPoolExecutor(max_workers=session.port_workers) as pool:
         try:
@@ -1096,138 +1262,47 @@ def scan_ports(session: Session, target: str, port_list: list[int]) -> dict[str,
                 futs = [pool.submit(audit_port, ip, port, session.port_timeout) for port in port_list]
                 for fut in cf.as_completed(futs):
                     session.ports_tested += 1
+                    progress.step(f"{ip} · {found} {'abierto' if found == 1 else 'abiertos'}")
                     try:
                         res = fut.result()
                     except Exception:  # noqa: BLE001
                         continue
                     if res.state != "open":
                         continue
+                    found += 1
                     open_ports.append(res)
-                    line = (f"  {a.green}[✓]{a.reset} {pad(c(a, 'white', ip), 16)} "
-                            f"{pad(c(a, 'b_cyan', str(res.port) + '/tcp'), 10)} "
-                            f"{pad(c(a, 'magenta', res.service), 14)}")
-                    badge = risk_badge(a, res.port)
-                    if badge:
-                        line += f" {badge}"
-                    if res.banner:
-                        line += f" {a.gray}{res.banner[:44]}{a.reset}"
-                    print(line)
+                    session.emit("port", ip=ip, proto="tcp", port=res)
                     session.log(f"PORT-OPEN {ip} {res.port} {res.service} "
                                 f"{('RISK=' + res.risk) if res.risk else '-'} {res.banner}")
                 open_ports.sort(key=lambda r: r.port)
         except KeyboardInterrupt:
             _cancel_pool(pool)
+            progress.clear()
             for lst in results.values():
                 lst.sort(key=lambda r: r.port)
-            session.last_results = results   # partial, as the console promises
+            session.last_results = results   # a medias, como promete la consola
             raise
+    progress.clear()
     session.last_results = results
-
-    elapsed = time.time() - started
-    total_open = sum(len(v) for v in results.values())
-    print()
-    info(a, f"port audit complete in {elapsed:.1f}s — "
-            f"{c(a, 'b_cyan', str(total_open))} open port(s) across {len(ips)} host(s)")
-
-    # ---- risk summary -------------------------------------------------
-    findings = sorted(
-        ((ip, p) for ip, lst in results.items() for p in lst if p.risk_level),
-        key=lambda t: (0 if t[1].risk_level == "high" else 1, ipaddress.ip_address(t[0]), t[1].port),
-    )
-    if findings:
-        high = [f for f in findings if f[1].risk_level == "high"]
-        med = [f for f in findings if f[1].risk_level == "medium"]
-        warn(a, f"{len(findings)} risky exposure(s): "
-                f"{c(a, 'b_red', str(len(high)) + ' high')}{a.reset}, "
-                f"{c(a, 'yellow', str(len(med)) + ' medium')}{a.reset}")
-        for ip, p in findings[:8]:
-            reason = RISK_PORTS[p.port][2]
-            badge = risk_badge(a, p.port)
-            print(f"      {pad(badge, 18)} {ip:<15} {str(p.port) + '/tcp':<10} {p.service:<14} "
-                  f"{a.gray}{reason}{a.reset}")
-        if len(findings) > 8:
-            print(f"      {a.gray}… and {len(findings) - 8} more — see the 'ports' table or 'save'{a.reset}")
-    else:
-        ok(a, "no catalogued risky services exposed")
+    session.last_elapsed = time.time() - started
     return results
 
 
-def _fingerprint_banner(ansi: Ansi, ip: str, port: int, fps: dict) -> str:
-    """v2.0: when the endpoint was fingerprinted, show 'service [conf%]' in the
-    BANNER column instead of the raw TCP grab."""
-    fp = fps.get(f"{ip}:{port}")
-    if not isinstance(fp, dict) or fp.get("error"):
-        return ""
-    svc = fp.get("service") or "http"
-    conf = fp.get("confidence_score", 0)
-    text = f"{svc} [{conf}%]"
-    title = str(fp.get("title") or "").strip()
-    if title:
-        text += f" · {title[:24]}"
-    color = ansi.b_green if conf >= 60 else (ansi.yellow if conf >= 30 else ansi.gray)
-    return f"{color}{text}{ansi.reset}"
-
-
-def print_ports_table(ansi: Ansi, results: dict[str, list[PortResult]], fingerprints: dict | None = None) -> None:
-    if not results:
-        warn(ansi, "no port results in memory — run 'ports' first")
-        return
-    print()
-    print(box_title(ansi, "open port matrix"))
-    print(f"  {ansi.bold}{'HOST':<17} {'PORT/PROTO':<12} {'SERVICE':<16} {'RISK':<16} {'BANNER'}{ansi.reset}")
-    print(f"  {ansi.gray}{RULE}{ansi.reset}")
-    any_open = False
-    fps = fingerprints or {}
-    for ip, ports in sorted(results.items(), key=lambda kv: ipaddress.ip_address(kv[0])):
-        if not ports:
-            continue
-        any_open = True
-        for p in ports:
-            banner = (p.banner[:38] + "…") if len(p.banner) > 39 else p.banner
-            if p.risk_level == "high":
-                risk = f"{ansi.bold}{ansi.b_red}[RISK:{p.risk}]{ansi.reset}"
-            elif p.risk_level == "medium":
-                risk = f"{ansi.yellow}[warn:{p.risk}]{ansi.reset}"
-            else:
-                risk = f"{ansi.gray}-{ansi.reset}"
-            fp_banner = _fingerprint_banner(ansi, ip, p.port, fps)
-            banner_cell = fp_banner or (f"{ansi.gray}{banner}{ansi.reset}" if banner else "")
-            print(f"  {ip:<17} {str(p.port) + '/tcp':<12} {p.service:<16} {pad(risk, 16)} "
-                  f"{banner_cell}")
-    if not any_open:
-        warn(ansi, "no open ports in the last audit")
-    print(f"  {ansi.gray}{RULE}{ansi.reset}\n")
-    if any(p.state == "open" and (p.port in HTTP_FP_PORTS or "http" in p.service.lower())
-           for ports in results.values() for p in ports):
-        hint = "next step: 'fingerprint' to identify the HTTP services (async v2.0 engine)"
-        print(f"  {ansi.gray}[·] {hint}{ansi.reset}\n")
-
-
-# ============================================================
-#  UDP scan
-# ============================================================
-
 def scan_udp(session: Session, target: str, port_list: list[int]) -> dict[str, list[UdpResult]]:
-    """UDP audit across one IP or the live hosts of a subnet."""
+    """Lo mismo con UDP. Solo cuenta como abierto lo que contesta."""
     a = session.ansi
     try:
         ips = _live_ips(session, target)
     except ValueError:
-        error(a, f"invalid target: {target!r}")
+        error(a, f"objetivo no válido: {target!r}")
         return {}
     if not ips:
-        warn(a, "no targets to audit")
         return {}
-
-    print()
-    info(a, f"UDP audit: {len(ips)} host(s) × {len(port_list)} port(s) = "
-            f"{c(a, 'white', str(len(ips) * len(port_list)))} datagram(s) "
-            f"(workers={session.udp_workers}, timeout={session.udp_timeout}s)")
-    info(a, "only ports that answer count as open; silence is reported as 'open|filtered'")
-    print()
-
     results: dict[str, list[UdpResult]] = {}
     started = time.time()
+    progress = Progress(session, "Mirando UDP", len(ips) * len(port_list))
+    session.emit("progress", done=0, total=progress.total)
+
     with cf.ThreadPoolExecutor(max_workers=session.udp_workers) as pool:
         try:
             for ip in ips:
@@ -1236,98 +1311,167 @@ def scan_udp(session: Session, target: str, port_list: list[int]) -> dict[str, l
                 futs = [pool.submit(udp_probe, ip, port, session.udp_timeout, 1) for port in port_list]
                 for fut in cf.as_completed(futs):
                     session.ports_tested += 1
+                    progress.step(ip)
                     try:
                         res = fut.result()
-                    except Exception:  # noqa: BLE001 - single probe failure is non-fatal
+                    except Exception:  # noqa: BLE001 - que falle una prueba no para el resto
                         continue
                     if res.state not in ("open", "open|filtered"):
                         continue
                     hits.append(res)
                     session.log(f"UDP-{res.state.upper()} {ip} {res.port} {res.service} {res.response}".rstrip())
-                    if res.state != "open":
-                        continue          # unconfirmed: summarised below, never a finding
-                    line = (f"  {a.green}[✓]{a.reset} {pad(c(a, 'white', ip), 16)} "
-                            f"{pad(c(a, 'b_green', str(res.port) + '/udp'), 11)} "
-                            f"{pad(c(a, 'magenta', res.service), 14)}")
-                    badge = risk_badge(a, res.port)
-                    if badge:
-                        line += f" {badge}"
-                    if res.response:
-                        line += f" {a.gray}{res.response[:40]}{a.reset}"
-                    print(line)
+                    if res.state == "open":
+                        session.emit("port", ip=ip, proto="udp", port=res)
                 hits.sort(key=lambda r: (r.state != "open", r.port))
         except KeyboardInterrupt:
             _cancel_pool(pool)
+            progress.clear()
             session.last_udp = results
             raise
+    progress.clear()
     session.last_udp = results
-
-    elapsed = time.time() - started
-    opened = sum(1 for lst in results.values() for r in lst if r.state == "open")
-    maybe = sum(1 for lst in results.values() for r in lst if r.state == "open|filtered")
-    print()
-    info(a, f"UDP audit complete in {elapsed:.1f}s — "
-            f"{c(a, 'b_green', str(opened))} confirmed open, "
-            f"{c(a, 'yellow', str(maybe))} open|filtered (no reply)")
-
-    findings = sorted(
-        ((ip, r) for ip, lst in results.items() for r in lst if r.state == "open" and r.risk_level),
-        key=lambda t: (0 if t[1].risk_level == "high" else 1, ipaddress.ip_address(t[0]), t[1].port),
-    )
-    if findings:
-        high = sum(1 for _, r in findings if r.risk_level == "high")
-        warn(a, f"{len(findings)} risky UDP exposure(s): "
-                f"{c(a, 'b_red', str(high) + ' high')}{a.reset}, "
-                f"{c(a, 'yellow', str(len(findings) - high) + ' medium')}{a.reset}")
-        for ip, r in findings[:8]:
-            reason = UDP_RISK[r.port][2]
-            print(f"      {pad(risk_badge(a, r.port), 18)} {ip:<15} {str(r.port) + '/udp':<10} "
-                  f"{r.service:<14} {a.gray}{reason}{a.reset}")
-        if len(findings) > 8:
-            print(f"      {a.gray}… and {len(findings) - 8} more — see the 'udp' table or 'save'{a.reset}")
-    else:
-        ok(a, "no catalogued risky UDP services answered")
+    session.last_elapsed = time.time() - started
     return results
 
 
-def print_udp_table(ansi: Ansi, results: dict[str, list[UdpResult]]) -> None:
-    if not results:
-        warn(ansi, "no UDP results in memory — run 'udp' first")
+# ---------------------------------------------------------------------------
+#  Webs: el motor asíncrono necesita aiohttp, así que se carga solo al usarlo
+# ---------------------------------------------------------------------------
+
+HTTP_FP_PORTS = (80, 443, 8080, 8443, 81, 5000, 8000, 8008, 8081, 8123, 8888, 9000)
+FP_DISCOVERY_PORTS = (80, 443, 8080)   # si hay aparatos pero aún no se han mirado sus puertos
+FP_DEFAULT_TIMEOUT = 4.0
+FP_MAX_TARGETS = 200
+
+
+def _get_fingerprinter_class():
+    """La clase del motor, o (None, error) si falta aiohttp."""
+    try:
+        from http_fingerprinter import HTTPFingerprinter
+    except ImportError as exc:
+        return None, str(exc)
+    return HTTPFingerprinter, ""
+
+
+def web_targets(session: Session) -> list[tuple[str, int]]:
+    """Los puertos abiertos del último escaneo que parecen una web."""
+    return [(ip, p.port) for ip, ports in session.last_results.items() for p in ports
+            if p.state == "open" and (p.port in HTTP_FP_PORTS or "http" in p.service.lower())]
+
+
+def scan_web(session: Session, targets: list[tuple[str, int]]) -> list:
+    """Pregunta a cada web qué es. Lo guarda en la sesión y devuelve los resultados."""
+    fp_cls, _ = _get_fingerprinter_class()
+    if fp_cls is None or not targets:
+        return []
+    fp = fp_cls(timeout=FP_DEFAULT_TIMEOUT, overall_timeout=FP_DEFAULT_TIMEOUT * 4)
+    targets = targets[:FP_MAX_TARGETS]
+    try:
+        results = asyncio.run(fp.fingerprint_many(targets))
+    except RuntimeError:
+        # ya hay un bucle de eventos en marcha: se hace en otro hilo
+        with cf.ThreadPoolExecutor(max_workers=1) as ex:
+            results = ex.submit(asyncio.run, fp.fingerprint_many(targets)).result()
+    for r in results:
+        session.last_fingerprints[f"{r.target}:{r.port}"] = r.as_dict()
+    return results
+
+
+# ============================================================
+#  Tablas de la consola
+# ============================================================
+
+SPANISH_LEVEL = {"high": "PELIGRO", "medium": "REVISAR"}
+
+
+def level_badge(ansi: Ansi, level: str) -> str:
+    """'PELIGRO' en rojo, 'REVISAR' en amarillo, '' si no hay nada que decir."""
+    if level == "high":
+        return f"{ansi.bold}{ansi.b_red}PELIGRO{ansi.reset}"
+    return f"{ansi.yellow}REVISAR{ansi.reset}" if level == "medium" else ""
+
+
+def count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def counts_text(ansi: Ansi, high: int, medium: int) -> str:
+    """'2 peligros y 1 por revisar', con sus colores."""
+    parts = []
+    if high:
+        parts.append(c(ansi, "b_red", count(high, "peligro", "peligros")))
+    if medium:
+        parts.append(c(ansi, "yellow", f"{medium} por revisar"))
+    return " y ".join(parts) or c(ansi, "b_green", "nada peligroso")
+
+
+def _cut(text: str, width: int) -> str:
+    return text if len(text) <= width else text[: max(0, width - 1)] + "…"
+
+
+def _host_info(session: Session, ip: str) -> tuple[str, str]:
+    """(nombre, marca) de una IP de la última lista, para encabezar sus puertos."""
+    rec = next((h for h in session.last_hosts if h.ip == ip), None)
+    if rec is None:
+        return "", ""
+    kind = guess_kind(ip, rec.hostname, rec.vendor, [p.port for p in session.last_results.get(ip, [])],
+                      session.gateway, session.me)
+    return display_name(ip, rec.hostname, rec.vendor, kind, session.me), rec.vendor
+
+
+def print_hosts_table(session: Session, hosts: list[HostRecord]) -> None:
+    a = session.ansi
+    if not hosts:
+        warn(a, "no ha contestado nadie. Mira que la red sea la tuya («set target») o dale más tiempo"
+                " («set host_timeout 1.5»)")
         return
+    box_title(a, f"Aparatos ({len(hosts)})")
+    narrow = columns() < NARROW
+    if not narrow:
+        print(f"  {a.gray}{'IP':<16} {'NOMBRE':<25} {'MARCA':<15} MAC{a.reset}")
+    for h in hosts:
+        name, vendor = _host_info(session, h.ip)
+        brand = vendor or ("MAC privada" if h.mac and is_private_mac(h.mac) else "")
+        if narrow:
+            print(f"  {h.ip:<16}{c(a, 'white', _cut(name, max(12, columns() - 19)))}")
+            continue
+        print(f"  {h.ip:<16} {pad(c(a, 'white', _cut(name, 24)), 25)} {_cut(brand, 15):<15} "
+              f"{a.gray}{h.mac}{a.reset}")
     print()
-    print(box_title(ansi, "udp findings"))
-    print(f"  {ansi.bold}{'HOST':<17} {'PORT/PROTO':<12} {'SERVICE':<15} {'RISK':<16} {'RESPONSE'}{ansi.reset}")
-    print(f"  {ansi.gray}{RULE}{ansi.reset}")
-    any_open = False
-    silent: dict[str, list[int]] = {}
-    for ip, ports in sorted(results.items(), key=lambda kv: ipaddress.ip_address(kv[0])):
-        for r in ports:
-            if r.state != "open":
-                if r.state == "open|filtered":
-                    silent.setdefault(ip, []).append(r.port)
+
+
+def print_ports_table(session: Session, results: dict, proto: str = "tcp") -> None:
+    """Los puertos abiertos, agrupados por aparato."""
+    a = session.ansi
+    rows = {ip: [p for p in lst if p.state == "open"] for ip, lst in results.items()}
+    rows = {ip: lst for ip, lst in rows.items() if lst}
+    if not rows:
+        print()
+        ok(a, "ningún aparato tiene puertos abiertos" + (" por UDP" if proto == "udp" else ""))
+        return
+    narrow = columns() < NARROW
+    for ip in sorted(rows, key=_ip_sort_key):
+        name, vendor = _host_info(session, ip)
+        extra = name if narrow else " · ".join(x for x in (name, vendor) if x)
+        print(f"\n  {a.bold}{a.b_cyan}{ip}{a.reset}  {a.gray}{extra}{a.reset}")
+        for p in rows[ip]:
+            fp = session.last_fingerprints.get(f"{ip}:{p.port}") if proto == "tcp" else None
+            detail = p.banner if proto == "tcp" else ""
+            if isinstance(fp, dict) and not fp.get("error"):
+                detail = " · ".join(x for x in (fp.get("service"), str(fp.get("title") or "").strip()) if x)
+            badge = level_badge(a, p.risk_level)
+            if narrow:
+                room = max(10, columns() - 12 - (vlen(badge) + 1 if badge else 0))
+                print(f"    {pad(c(a, 'white', p.port), 7)}{pad(_cut(plain_name(p.port, p.service), room), room)}"
+                      f"{' ' + badge if badge else ''}".rstrip())
                 continue
-            any_open = True
-            if r.risk_level == "high":
-                risk = f"{ansi.bold}{ansi.b_red}[RISK:{r.risk}]{ansi.reset}"
-            elif r.risk_level == "medium":
-                risk = f"{ansi.yellow}[warn:{r.risk}]{ansi.reset}"
-            else:
-                risk = f"{ansi.gray}-{ansi.reset}"
-            resp = (r.response[:24] + "…") if len(r.response) > 25 else r.response
-            print(f"  {ip:<17} {str(r.port) + '/udp':<12} {r.service:<15} {pad(risk, 16)} "
-                  f"{ansi.gray}{resp}{ansi.reset}")
-    if not any_open:
-        print(f"  {ansi.gray}no UDP service answered in the last audit{ansi.reset}")
-    print(f"  {ansi.gray}{RULE}{ansi.reset}")
-    for ip, plist in silent.items():
-        plist.sort()
-        shown = ", ".join(map(str, plist[:12])) + (" …" if len(plist) > 12 else "")
-        print(f"  {ansi.gray}{ip:<17} no reply on {len(plist)} port(s) (open|filtered): {shown}{ansi.reset}")
+            print(f"    {pad(c(a, 'white', f'{p.port}/{proto}'), 11)}{_cut(plain_name(p.port, p.service), 35):<36}"
+                  f"{pad(badge, 8)} {a.gray}{_cut(detail, 30)}{a.reset}")
     print()
 
 
 # ============================================================
-#  Commands
+#  Comandos
 # ============================================================
 
 @dataclass
@@ -1337,14 +1481,15 @@ class Command:
     usage: str
     run: "callable[[Session, list[str]], None]"
     aliases: tuple[str, ...] = ()
+    group: str = "buscar"
 
 
 def validate_target(ansi: Ansi, target: str):
-    """Return an ip_network for the target or None after printing an error."""
+    """La red del objetivo, o None después de decir qué está mal."""
     try:
         return ipaddress.ip_network(target, strict=False)
     except ValueError:
-        error(ansi, f"invalid target: {target!r} — expected an IP or CIDR like 192.168.1.0/24")
+        error(ansi, f"objetivo no válido: {target!r}. Escribe una IP o una red, como 192.168.1.0/24")
         return None
 
 
@@ -1355,70 +1500,65 @@ def looks_like_port_spec(text: str) -> bool:
     return bool(re.fullmatch(r"\d{1,5}(?:-\d{1,5})?(?:,\d{1,5}(?:-\d{1,5})?)*", t))
 
 
+def split_target_and_ports(args: list[str]) -> tuple[str, str]:
+    """'192.168.1.5 22,80' en cualquier orden -> (objetivo, puertos)."""
+    target, spec = "", ""
+    for arg in args:
+        if not target and not looks_like_port_spec(arg):
+            target = arg
+        elif not spec:
+            spec = arg
+    return target, spec
+
+
+GROUP_TITLES = {"buscar": "Buscar", "ajustes": "Ajustes", "guardar": "Guardar", "otros": "Otros"}
+
+
 def cmd_help(session: Session, args: list[str]) -> None:
     a = session.ansi
     if args:
-        cmd = COMMANDS.get(args[0])
+        cmd = COMMANDS.get(args[0].lower())
         if not cmd:
-            error(a, f"unknown command: {args[0]!r} (try 'help' alone)")
+            unknown_command(session, args[0])
             return
-        print()
-        info(a, f"{cmd.name} — {cmd.help_text}")
-        print(f"      {a.gray}usage:{a.reset} {cmd.usage}")
+        print(f"\n  {a.bold}{a.b_cyan}{cmd.name}{a.reset}  {cmd.help_text}")
+        print(f"  {a.gray}se escribe{a.reset}  {cmd.usage}")
         if cmd.aliases:
-            print(f"      {a.gray}alias:{a.reset}  {', '.join(cmd.aliases)}")
+            print(f"  {a.gray}también{a.reset}     {', '.join(cmd.aliases)}")
         print()
         return
-    print()
-    print(box_title(a, "core commands"))
-    groups: dict[str, list[Command]] = {"core": [], "discovery": [], "config": [], "output": []}
-    seen: set[int] = set()
-    for cmd in COMMANDS.values():          # aliases share the same object — dedupe
-        if id(cmd) in seen:
-            continue
-        seen.add(id(cmd))
-        groups[cmd.group].append(cmd)
-    group_titles = {
-        "core": "core", "discovery": "discovery & audit", "config": "configuration",
-        "output": "output & history",
-    }
-    for key, title in group_titles.items():
-        if not groups[key]:
-            continue
-        print(f"  {a.bold}{a.b_blue}{group_titles[key].upper()}{a.reset}")
-        for cmd in groups[key]:
-            aliases = f" {a.gray}({', '.join(cmd.aliases)}){a.reset}" if cmd.aliases else ""
-            print(f"    {pad(c(a, 'b_cyan', cmd.name), 12)} {a.gray}{cmd.help_text}{a.reset}{aliases}")
-        print()
-    print(f"  {a.gray}type 'help <command>' for usage details{a.reset}\n")
+    for key, title in GROUP_TITLES.items():
+        box_title(a, title)
+        for cmd in _UNIQUE:
+            if cmd.group == key:
+                alias = cmd.aliases[0] if cmd.aliases else ""
+                text = cmd.help_text if columns() < NARROW else f"{cmd.help_text:<46}{a.gray}{alias}{a.reset}"
+                print(f"  {pad(c(a, 'b_cyan', cmd.name), 13)}{text}")
+    print(f"\n  {a.gray}«help ports» explica un comando. Con el tabulador se completan solos.{a.reset}\n")
 
 
-# give Command a group field after all defs to keep dataclass simple
-def _group(name: str):
-    def deco(fn):
-        fn.group = name
-        return fn
-    return deco
+def unknown_command(session: Session, name: str) -> None:
+    near = difflib.get_close_matches(name.lower(), COMMANDS, n=1, cutoff=0.6)
+    hint = f"¿Querías decir «{near[0]}»?" if near else "Escribe «help» para ver los que hay."
+    error(session.ansi, f"no conozco el comando {name!r}. {hint}")
 
 
 def apply_set(session: Session, key: str, value: str) -> str:
-    """Validate and apply one session option. Returns a message; raises ValueError
-    with a user-facing message on invalid input. Shared by 'set' and profiles."""
+    """Comprueba y aplica un ajuste. Devuelve el mensaje; ValueError, con el texto
+    para enseñar, si el valor no vale. Lo usan 'set' y los perfiles."""
     key = key.lower()
     if key == "target":
         try:
             ipaddress.ip_network(value, strict=False)
         except ValueError:
-            raise ValueError(f"invalid target: {value!r} — expected an IP or CIDR like 192.168.1.0/24") from None
+            raise ValueError(f"objetivo no válido: {value!r}. Escribe una IP o una red, "
+                             "como 192.168.1.0/24") from None
         session.target = value
-        return f"target => {value}"
+        return f"objetivo: {value}"
     if key == "port_range":
-        try:
-            parse_ports(value)
-        except ValueError as exc:
-            raise ValueError(str(exc)) from None
+        parse_ports(value)
         session.port_range = value
-        return f"port_range => {value}"
+        return f"port_range: {value}"
     if key in ("host_timeout", "port_timeout", "udp_timeout"):
         limits = {"host_timeout": (0.05, 10), "port_timeout": (0.05, 10), "udp_timeout": (0.5, 15)}
         lo, hi = limits[key]
@@ -1427,9 +1567,9 @@ def apply_set(session: Session, key: str, value: str) -> str:
             if not (lo <= v <= hi):
                 raise ValueError
         except ValueError:
-            raise ValueError(f"{key} must be a number between {lo} and {hi} (seconds)") from None
+            raise ValueError(f"{key} tiene que ser un número entre {lo} y {hi} (segundos)") from None
         setattr(session, key, v)
-        return f"{key} => {v}s"
+        return f"{key}: {v} s"
     if key in ("workers", "port_workers", "udp_workers"):
         limits = {"workers": (1, 1024), "port_workers": (1, 2048), "udp_workers": (1, 1024)}
         lo, hi = limits[key]
@@ -1438,239 +1578,204 @@ def apply_set(session: Session, key: str, value: str) -> str:
             if not (lo <= v <= hi):
                 raise ValueError
         except ValueError:
-            raise ValueError(f"{key} must be an integer between {lo} and {hi}") from None
-        attr = "host_workers" if key == "workers" else key
-        setattr(session, attr, v)
-        return f"{key} => {v}"
+            raise ValueError(f"{key} tiene que ser un número entero entre {lo} y {hi}") from None
+        setattr(session, "host_workers" if key == "workers" else key, v)
+        return f"{key}: {v}"
     if key == "udp_range":
+        if value not in ("top", "top100", "default", "all"):
+            parse_ports(value)
         session.udp_range = value
-        return f"udp_range => {value}"
+        return f"udp_range: {value}"
     if key in ("max_high", "max_medium"):
         v = value.strip().lower()
-        if v in ("off", "none", ""):
+        if v in ("off", "none", "no", ""):
             setattr(session, key, None)
-            return f"{key} => off"
+            return f"{key}: sin límite"
         try:
             n = int(v)
             if n < 0:
                 raise ValueError
         except ValueError:
-            raise ValueError(f"{key} must be a non-negative integer or 'off'") from None
+            raise ValueError(f"{key} tiene que ser un número (0 o más) u «off»") from None
         setattr(session, key, n)
-        return f"{key} => {n}"
+        return f"{key}: {n}"
     if key == "ping_sweep":
-        if value.lower() in ("on", "true", "1", "yes"):
+        if value.lower() in ("on", "true", "1", "yes", "si", "sí"):
             session.ping_sweep = True
-            return "ping_sweep => on (needs root/Administrator for raw ICMP)"
+            return "ping_sweep: sí (necesita permisos de administrador)"
         if value.lower() in ("off", "false", "0", "no"):
             session.ping_sweep = False
-            return "ping_sweep => off"
-        raise ValueError("ping_sweep accepts on/off")
-    raise ValueError(f"unknown option: {key!r} — run 'set' to list options")
+            return "ping_sweep: no"
+        raise ValueError("ping_sweep solo admite «on» u «off»")
+    raise ValueError(f"no conozco el ajuste {key!r}. Escribe «set» para ver los que hay")
 
 
-@_group("config")
 def cmd_set(session: Session, args: list[str]) -> None:
     a = session.ansi
     if not args:
+        limit = lambda n: "sin límite" if n is None else str(n)  # noqa: E731
         rows = [
-            ("target", session.target or "(unset)", "CIDR / IP to audit, e.g. 192.168.1.0/24"),
-            ("port_range", session.port_range, "'top100', 'all', '22,80,443' or '1000-2000'"),
-            ("host_timeout", f"{session.host_timeout}s", "per-probe timeout for host discovery"),
-            ("port_timeout", f"{session.port_timeout}s", "per-probe timeout for the port audit"),
-            ("workers", str(session.host_workers), "threads for host discovery"),
-            ("port_workers", str(session.port_workers), "threads for the port audit"),
-            ("udp_timeout", f"{session.udp_timeout}s", "per-probe timeout for the UDP audit"),
-            ("udp_workers", str(session.udp_workers), "threads for the UDP audit"),
-            ("udp_range", getattr(session, "udp_range", "top"), "'top' (24 common), 'all' or a spec like '53,123,161'"),
-            ("max_high", "off" if session.max_high is None else str(session.max_high), "CI gate: fail (--plain exit 1) if high findings exceed this"),
-            ("max_medium", "off" if session.max_medium is None else str(session.max_medium), "CI gate: fail if medium findings exceed this"),
-            ("ping_sweep", "on" if session.ping_sweep else "off", "ICMP sweep before TCP probe (root/admin)"),
+            ("target", session.aim(), "qué red o qué IP mirar"),
+            ("port_range", session.port_range, "top100, all, 22,80,443 o 1000-2000"),
+            ("udp_range", session.udp_range, "top, all o una lista como 53,123"),
+            ("host_timeout", f"{session.host_timeout} s", "cuánto espera a cada aparato"),
+            ("port_timeout", f"{session.port_timeout} s", "cuánto espera a cada puerto"),
+            ("udp_timeout", f"{session.udp_timeout} s", "cuánto espera por UDP"),
+            ("workers", str(session.host_workers), "aparatos a la vez"),
+            ("port_workers", str(session.port_workers), "puertos a la vez"),
+            ("udp_workers", str(session.udp_workers), "puertos UDP a la vez"),
+            ("ping_sweep", "sí" if session.ping_sweep else "no", "prueba también con ping (administrador)"),
+            ("max_high", limit(session.max_high), "con --plain, falla si hay más peligros"),
+            ("max_medium", limit(session.max_medium), "con --plain, falla si hay más por revisar"),
         ]
-        print()
-        print(box_title(a, "session options"))
-        print(f"  {a.bold}{'OPTION':<14} {'VALUE':<18} {'DESCRIPTION'}{a.reset}")
-        print(f"  {a.gray}{RULE}{a.reset}")
+        box_title(a, "Ajustes")
         for k, v, d in rows:
-            print(f"  {pad(c(a, 'b_cyan', k), 14)} {pad(c(a, 'b_yellow', v), 18)} {a.gray}{d}{a.reset}")
-        print(f"  {a.gray}{RULE}{a.reset}")
-        print(f"  {a.gray}usage: set <option> <value>{a.reset}\n")
+            print(f"  {pad(c(a, 'b_cyan', k), 14)} {pad(c(a, 'white', v), 18)} {a.gray}{d}{a.reset}")
+        print(f"\n  {a.gray}para cambiar uno: set port_range 22,80,443{a.reset}\n")
         return
     if len(args) < 2:
-        error(a, "usage: set <option> <value>")
+        error(a, "se escribe: set <ajuste> <valor>")
         return
     try:
-        msg = apply_set(session, args[0], args[1])
+        ok(a, apply_set(session, args[0], args[1]))
     except ValueError as exc:
         error(a, str(exc))
-        return
-    ok(a, msg)
 
 
-@_group("discovery")
 def cmd_hosts(session: Session, args: list[str]) -> None:
     a = session.ansi
-    target = args[0] if args else session.target
-    if not target:
-        error(a, "no target set — usage: hosts <cidr|ip>  (or 'set target <cidr>' first)")
-        return
+    target = args[0] if args else session.aim()
     if validate_target(a, target) is None:
         return
+    if args and "/" in target:
+        session.target = target
     scan_hosts(session, target)
-    print_hosts_table(a, session.last_hosts)
+    print_hosts_table(session, session.last_hosts)
+    if session.last_hosts:
+        info(a, f"{count(len(session.last_hosts), 'aparato', 'aparatos')} en {session.last_elapsed:.0f} s. "
+                f"Ahora «ports» mira qué tienen abierto")
 
 
-@_group("discovery")
 def cmd_ports(session: Session, args: list[str]) -> None:
     a = session.ansi
-    target, range_arg = "", ""
-    for arg in args:
-        if not target and not looks_like_port_spec(arg):
-            target = arg
-        elif not range_arg:
-            range_arg = arg
-    if not target:
-        target = session.target
-        if not target:
-            error(a, "no target set — usage: ports <cidr|ip> [range]  (or 'set target <cidr>' first)")
-            return
-    if range_arg:
-        session.port_range = range_arg
+    target, spec = split_target_and_ports(args)
+    target = target or session.aim()
     if validate_target(a, target) is None:
         return
     try:
-        port_list = parse_ports(session.port_range)
+        port_list = parse_ports(spec or session.port_range)
     except ValueError as exc:
         error(a, str(exc))
         return
+    if spec:
+        session.port_range = spec
     if "/" in target:
-        session.target = target   # auditing a network makes it the session target
+        session.target = target   # mirar una red la convierte en el objetivo
     results = scan_ports(session, target, port_list)
-    session.last_results = results
-    print_ports_table(a, results, fingerprints=getattr(session, "last_fingerprints", {}))
+    if not results:
+        warn(a, "no hay aparatos que mirar")
+        return
+    print_ports_table(session, results)
+    opened = sum(len(v) for v in results.values())
+    rows = collect_findings(session)
+    high = sum(1 for f in rows if f["level"] == "high")
+    info(a, f"{count(opened, 'puerto abierto', 'puertos abiertos')} en "
+            f"{count(len(results), 'aparato', 'aparatos')}: {counts_text(a, high, len(rows) - high)}")
+    if rows:
+        info(a, "«risks» te dice cómo arreglarlo")
 
 
-# ---------------------------------------------------------------------------
-#  HTTP fingerprinting (NetSpectre v2.0 engine, lazy import so the v1 REPL
-#  keeps working when aiohttp is not installed)
-# ---------------------------------------------------------------------------
-
-HTTP_FP_PORTS = (80, 443, 8080, 8443, 81, 8000, 8008, 8081, 8888, 9000)
-FP_DISCOVERY_PORTS = (80, 443, 8080)   # probed on 'hosts' output when no port audit exists
-FP_DEFAULT_TIMEOUT = 4.0
-FP_MAX_TARGETS = 200
-
-
-def _get_fingerprinter_class():
-    """Import the async fingerprinter class; (None, err) when aiohttp missing."""
+def cmd_udp(session: Session, args: list[str]) -> None:
+    a = session.ansi
+    target, spec = split_target_and_ports(args)
+    target = target or session.aim()
+    if validate_target(a, target) is None:
+        return
+    spec = spec or session.udp_range
     try:
-        from http_fingerprinter import HTTPFingerprinter
-    except ImportError as exc:
-        return None, str(exc)
-    return HTTPFingerprinter, ""
+        port_list = TOP_UDP_PORTS if spec in ("top", "top100", "default", "") else parse_ports(spec)
+    except ValueError as exc:
+        error(a, str(exc))
+        return
+    session.udp_range = spec
+    if len(port_list) > 5000:
+        warn(a, "mirar todos los puertos UDP es muy lento")
+    if "/" in target:
+        session.target = target
+    results = scan_udp(session, target, port_list)
+    if not results:
+        warn(a, "no hay aparatos que mirar")
+        return
+    print_ports_table(session, results, proto="udp")
+    silent = sum(1 for lst in results.values() for r in lst if r.state == "open|filtered")
+    if silent:
+        info(a, f"{count(silent, 'puerto no ha dicho', 'puertos no han dicho')} nada: puede que estén "
+                f"abiertos, pero no cuentan")
 
 
 def cmd_fingerprint(session: Session, args: list[str]) -> None:
     a = session.ansi
-    fp_cls, import_err = _get_fingerprinter_class()
+    fp_cls, _ = _get_fingerprinter_class()
     if fp_cls is None:
-        error(a, f"aiohttp is not installed — pip install aiohttp ({import_err})")
+        error(a, "falta aiohttp para reconocer webs. Instálalo con: pip install aiohttp")
         return
-
-    # ---- target selection -------------------------------------------------
-    targets: list[tuple[str, int]] = []
     if args:
-        tgt = args[0]
-        if validate_target(a, tgt) is None:
+        target, spec = split_target_and_ports(args)
+        target = target or session.aim()
+        if validate_target(a, target) is None:
             return
-        port_arg = args[1] if len(args) > 1 else ""
-        if port_arg:
-            try:
-                plist = parse_ports(port_arg)
-            except ValueError as exc:
-                error(a, str(exc))
-                return
-        else:
-            plist = ([p for p in parse_ports(session.port_range) if p in HTTP_FP_PORTS]
-                     or list(FP_DISCOVERY_PORTS))
-        # a CIDR goes through host discovery first, exactly like 'ports'
-        hosts = _live_ips(session, tgt)
-        if not hosts:
-            warn(a, "no live hosts to fingerprint")
+        try:
+            plist = parse_ports(spec) if spec else (
+                [p for p in parse_ports(session.port_range) if p in HTTP_FP_PORTS] or list(FP_DISCOVERY_PORTS))
+        except ValueError as exc:
+            error(a, str(exc))
             return
-        targets = [(h, p) for h in hosts for p in plist]
+        targets = [(h, p) for h in _live_ips(session, target) for p in plist]
     else:
-        # default 1: every open HTTP-ish port found by the last TCP audit
-        for ip, ports in getattr(session, "last_results", {}).items():
-            for p in ports:
-                if p.state == "open" and (p.port in HTTP_FP_PORTS or "http" in p.service.lower()):
-                    targets.append((ip, p.port))
-        # default 2 (fallback): hosts discovered with 'hosts' but never port-scanned —
-        # probe the common web ports directly
-        if not targets and getattr(session, "last_hosts", []):
-            alive = [h.ip for h in session.last_hosts if h.alive]
-            if alive:
-                info(a, f"no port audit in memory — probing web ports {FP_DISCOVERY_PORTS} "
-                        f"on {len(alive)} discovered host(s)")
-                targets = [(h, p) for h in alive for p in FP_DISCOVERY_PORTS]
+        targets = web_targets(session)
         if not targets:
-            error(a, "no hosts or open HTTP ports in memory — run 'hosts' or 'ports' first, "
-                     "or use: fingerprint <cidr|ip> [range]")
-            return
+            targets = [(h.ip, p) for h in session.last_hosts for p in FP_DISCOVERY_PORTS]
+    if not targets:
+        error(a, "aún no hay webs que mirar. Escribe antes «ports»")
+        return
     if len(targets) > FP_MAX_TARGETS:
-        warn(a, f"{len(targets)} endpoints requested — fingerprinting the first {FP_MAX_TARGETS} "
-                f"(narrow the target or the port list)")
-        targets = targets[:FP_MAX_TARGETS]
-
-    info(a, f"fingerprinting {len(targets)} HTTP endpoint(s) asynchronously…")
-    fp = fp_cls(timeout=FP_DEFAULT_TIMEOUT, overall_timeout=FP_DEFAULT_TIMEOUT * 4)
-    try:
-        results = asyncio.run(fp.fingerprint_many(targets))
-    except RuntimeError:
-        # an event loop is already running (embedding context): use a worker thread
-        import concurrent.futures as _cf
-        with _cf.ThreadPoolExecutor(max_workers=1) as ex:
-            results = ex.submit(asyncio.run, fp.fingerprint_many(targets)).result()
-
-    # ---- store + render ----------------------------------------------------
-    ok_n = 0
-    for r in results:
-        session.last_fingerprints[f"{r.target}:{r.port}"] = r.as_dict()
-        if not r.error:
-            ok_n += 1
-
-    print(box_title(a, "http fingerprints"))
-    print(f"  {a.bold}{'TARGET':<17} {'PORT':<6} {'SERVICE':<30} {'SERVER / ERROR'}{a.reset}")
-    for r in sorted(results, key=lambda x: (_ip_sort_key(x.target), x.port)):
-        if r.error:
-            print(f"  {r.target:<17} {r.port:<6} {a.red}{'— error —':<30}{a.reset} {a.gray}{_trim_fp(r.error)}{a.reset}")
-            continue
-        svc = f"{r.service} [{r.confidence_score}%]"
-        color = a.green if r.confidence_score >= 60 else (a.yellow if r.confidence_score >= 30 else a.gray)
-        extra = " · ".join(f"{k}={v}" for k, v in list(r.extra_info.items())[:2])
-        server = r.server_header or ""
-        title = f" · {r.title}" if r.title else ""
-        print(f"  {r.target:<17} {r.port:<6} {color}{svc:<30}{a.reset} {a.gray}{_trim_fp(server)}{a.reset}{title}")
-        if extra:
-            print(f"  {'':<24} {a.gray}↳ {extra}{a.reset}")
+        warn(a, f"son {len(targets)} webs: miro las {FP_MAX_TARGETS} primeras")
+    info(a, f"preguntando a {count(min(len(targets), FP_MAX_TARGETS), 'web', 'webs')}…")
+    results = scan_web(session, targets)
+    known = [r for r in results if not r.error]
+    box_title(a, f"Webs ({len(known)})")
+    for r in sorted(known, key=lambda x: (_ip_sort_key(x.target), x.port)):
+        sure = a.b_green if r.confidence_score >= 60 else (a.yellow if r.confidence_score >= 30 else a.gray)
+        print(f"  {r.target + ':' + str(r.port):<22} {_cut(r.service or 'web', 24):<25}"
+              f"{sure}{r.confidence_score:>3} %{a.reset}  {a.gray}{_cut(r.title or r.server_header or '', 24)}{a.reset}")
     print()
-    ok(a, f"{ok_n}/{len(results)} endpoint(s) fingerprinted — stored in session (use 'save' to export)")
+    if len(results) > len(known):
+        info(a, f"{count(len(results) - len(known), 'no ha contestado', 'no han contestado')} como una web")
+
+
+def cmd_all(session: Session, args: list[str]) -> None:
+    """Todo seguido: aparatos, puertos, webs y riesgos."""
+    a = session.ansi
+    cmd_hosts(session, args[:1])
+    if not session.last_hosts:
+        return
+    cmd_ports(session, [])
+    if web_targets(session) and _get_fingerprinter_class()[0] is not None:
+        cmd_fingerprint(session, [])
+    cmd_risks(session, [])
+    info(a, "«save» guarda el informe")
 
 
 def _ip_sort_key(ip: str) -> tuple:
-    """Numeric order for IPs (10.0.0.2 before 10.0.0.10); text after them."""
+    """Orden numérico (10.0.0.2 antes que 10.0.0.10); los textos, detrás."""
     try:
         return (0, int(ipaddress.ip_address(ip)), "")
     except ValueError:
         return (1, 0, ip)
 
 
-def _trim_fp(s: str, n: int = 46) -> str:
-    return s if len(s) <= n else s[: n - 3] + "..."
-
-
 def evaluate_risk_gate(session: Session) -> list[str]:
-    """Check the severity thresholds; returns a list of breach descriptions."""
+    """Qué límites se han pasado (max_high, max_medium)."""
     if session.max_high is None and session.max_medium is None:
         return []
     findings = collect_findings(session)
@@ -1678,34 +1783,33 @@ def evaluate_risk_gate(session: Session) -> list[str]:
     med = len(findings) - high
     breaches: list[str] = []
     if session.max_high is not None and high > session.max_high:
-        breaches.append(f"high findings: {high} > limit {session.max_high}")
+        breaches.append(f"peligros: {high}, y el límite es {session.max_high}")
     if session.max_medium is not None and med > session.max_medium:
-        breaches.append(f"medium findings: {med} > limit {session.max_medium}")
+        breaches.append(f"por revisar: {med}, y el límite es {session.max_medium}")
     return breaches
 
 
 def collect_findings(session: Session) -> list[dict]:
-    """Risk findings from the last TCP + UDP audits + HTTP fingerprints, sorted:
-    high → medium, then IP/port."""
+    """Todo lo que conviene arreglar del último escaneo (TCP, UDP y webs):
+    primero lo peligroso y luego por IP y puerto."""
     rows: list[dict] = []
-    for ip, ports in getattr(session, "last_results", {}).items():
+    for ip, ports in session.last_results.items():
         for p in ports:
             if p.risk_level:
                 rows.append({"ip": ip, "port": p.port, "proto": "tcp",
                              "service": p.service, "level": p.risk_level, "tag": p.risk,
                              "detail": p.banner,
                              "reason": RISK_PORTS[p.port][2] if p.port in RISK_PORTS else "",
-                             "fix": REMEDIATIONS.get(p.risk, "")})
-    for ip, lst in getattr(session, "last_udp", {}).items():
+                             "fix": fix_for(p.risk)})
+    for ip, lst in session.last_udp.items():
         for r in lst:
             if r.risk_level and r.state == "open":
                 rows.append({"ip": ip, "port": r.port, "proto": "udp",
                              "service": r.service, "level": r.risk_level, "tag": r.risk,
                              "detail": r.response,
                              "reason": UDP_RISK[r.port][2] if r.port in UDP_RISK else "",
-                             "fix": REMEDIATIONS.get(r.risk, "")})
-    # ---- v2.0: findings derived from HTTP fingerprints (web admin panels) ----
-    for key, fp in getattr(session, "last_fingerprints", {}).items():
+                             "fix": fix_for(r.risk)})
+    for key, fp in session.last_fingerprints.items():
         hit = match_web_finding(fp if isinstance(fp, dict) else {})
         if hit:
             level, tag, reason = hit
@@ -1713,195 +1817,123 @@ def collect_findings(session: Session) -> list[dict]:
             rows.append({"ip": ip, "port": int(port), "proto": "tcp",
                          "service": fp.get("service", "http"), "level": level, "tag": tag,
                          "detail": fp.get("title") or fp.get("server_header") or "",
-                         "reason": reason,
-                         "fix": REMEDIATIONS.get(tag, "")})
+                         "reason": reason, "fix": fix_for(tag)})
     rows.sort(key=lambda x: (0 if x["level"] == "high" else 1,
                              _ip_sort_key(x["ip"]), x["port"]))
     return rows
 
 
 RISK_FILTERS = ("all", "high", "medium")
+_FILTER_WORDS = {"todo": "all", "todos": "all", "peligro": "high", "peligros": "high", "revisar": "medium"}
 
 
 def write_risks_markdown(session: Session, path: str, flt: str = "all") -> int:
-    """Ticket-ready Markdown report; returns the number of findings written."""
-    all_findings = collect_findings(session)
-    high_total = sum(1 for f in all_findings if f["level"] == "high")
-    findings = all_findings if flt == "all" else [f for f in all_findings if f["level"] == flt]
+    """Informe para leer o pegar en un ticket; devuelve cuántos riesgos lleva."""
+    everything = collect_findings(session)
+    high = sum(1 for f in everything if f["level"] == "high")
+    findings = everything if flt == "all" else [f for f in everything if f["level"] == flt]
     lines: list[str] = [
-        "# NetSpectre — Informe de riesgos",
+        "# Informe de NetSpectre",
         "",
-        f"- **Generado:** {time.strftime('%Y-%m-%d %H:%M:%S')}",
-        f"- **Objetivo:** {session.target or '(sin objetivo)'}",
-        f"- **Filtro:** {flt}",
-        f"- **Hallazgos en memoria:** {len(all_findings)} ({high_total} high, {len(all_findings) - high_total} medium)",
-        f"- **Incluidos en este informe:** {len(findings)}",
+        f"- **Fecha:** {time.strftime('%Y-%m-%d %H:%M')}",
+        f"- **Red:** {session.aim()}",
+        f"- **Resultado:** {count(high, 'peligro', 'peligros')} y {len(everything) - high} por revisar",
         "",
     ]
-    if findings:
-        lines += [
-            "| Sev | Host | Puerto | Servicio | Etiqueta |",
-            "|-----|------|--------|----------|----------|",
-        ]
-        for f in findings:
-            lines.append(f"| {f['level'].upper()} | {f['ip']} | {f['port']}/{f['proto']} | "
-                         f"{f['service']} | {f['tag']} |")
+    for f in findings:
+        lines.append(f"## {SPANISH_LEVEL[f['level']]}: {plain_name(f['port'], f['service'])} en {f['ip']}")
         lines.append("")
-        for f in findings:
-            lines.append(f"## {f['level'].upper()} · {f['tag']} · {f['ip']}:{f['port']}/{f['proto']}")
-            lines.append("")
-            if f["reason"]:
-                lines.append(f"- **Motivo:** {f['reason']}")
-            if f["fix"]:
-                lines.append(f"- **Remediación:** {f['fix']}")
-            if f["detail"]:
-                lines.append(f"- **Evidencia:** `{f['detail']}`")
-            lines.append("- [ ] Remediado")
-            lines.append("")
+        lines.append(f"- **Puerto:** {f['port']}/{f['proto']} ({f['service']})")
+        if f["reason"]:
+            lines.append(f"- **Por qué:** {f['reason']}")
+        if f["fix"]:
+            lines.append(f"- **Cómo arreglarlo:** {f['fix']}")
+        if f["detail"]:
+            lines.append(f"- **Lo que ha contestado:** `{f['detail'].replace('`', chr(39))}`")
+        lines.append("- [ ] Arreglado")
+        lines.append("")
     try:
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines))
     except OSError as exc:
-        raise ValueError(f"could not write {path!r}: {exc}") from None
+        raise ValueError(f"no he podido escribir {path!r}: {exc}") from None
     return len(findings)
 
 
+def csv_cell(text: object) -> str:
+    """Lo que contesta un aparato puede empezar por '=': que Excel no lo ejecute."""
+    value = str(text)
+    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
 def write_risks_csv(session: Session, path: str, flt: str = "all") -> int:
-    """Spreadsheet/ticketing CSV; returns the number of data rows written."""
-    all_findings = collect_findings(session)
-    findings = all_findings if flt == "all" else [f for f in all_findings if f["level"] == flt]
+    """Hoja de cálculo; devuelve cuántas filas lleva. Las columnas no cambian de nombre."""
+    everything = collect_findings(session)
+    findings = everything if flt == "all" else [f for f in everything if f["level"] == flt]
     try:
-        with open(path, "w", newline="", encoding="utf-8") as fh:
+        with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)
             w.writerow(["severity", "ip", "port", "proto", "service", "tag",
                         "reason", "fix", "evidence"])
             for f in findings:
                 w.writerow([f["level"].upper(), f["ip"], f["port"], f["proto"],
-                            f["service"], f["tag"], f["reason"], f["fix"], f["detail"]])
+                            csv_cell(f["service"]), f["tag"], f["reason"], f["fix"], csv_cell(f["detail"])])
     except OSError as exc:
-        raise ValueError(f"could not write {path!r}: {exc}") from None
+        raise ValueError(f"no he podido escribir {path!r}: {exc}") from None
     return len(findings)
 
 
-@_group("discovery")
 def cmd_risks(session: Session, args: list[str]) -> None:
-    """risks [all|high|medium] or risks md|csv [all|high|medium] [file] — report & export."""
+    """risks [all|high|medium] o risks md|csv [filtro] [archivo]."""
     a = session.ansi
+    args = [_FILTER_WORDS.get(x.lower(), x) for x in args]
+    if not (session.last_results or session.last_udp or session.last_fingerprints):
+        warn(a, "aún no se ha mirado nada. Escribe «todo» para revisar la red entera")
+        return
 
-    # ---- export mode: md | csv (never collides with filter names) ----------
     if args and args[0].lower() in ("md", "csv"):
         fmt = args[0].lower()
-        flt, fname = "all", None
-        for arg in args[1:]:
-            if arg.lower() in RISK_FILTERS:
-                flt = arg.lower()
-            else:
-                fname = arg
-        if not (session.last_results or session.last_udp or session.last_fingerprints):
-            warn(a, "no audit in memory — run 'ports', 'udp' or 'fingerprint' first")
-            return
-        ext = "md" if fmt == "md" else "csv"
-        path = fname or f"netspectre-risks-{time.strftime('%Y%m%d-%H%M%S')}.{ext}"
+        flt = next((x.lower() for x in args[1:] if x.lower() in RISK_FILTERS), "all")
+        path = next((x for x in args[1:] if x.lower() not in RISK_FILTERS),
+                    f"netspectre-risks-{time.strftime('%Y%m%d-%H%M%S')}.{fmt}")
         try:
             n = (write_risks_markdown if fmt == "md" else write_risks_csv)(session, path, flt)
         except ValueError as exc:
             error(a, str(exc))
             return
-        ok(a, f"{n} finding(s) exported to {c(a, 'b_yellow', path)} "
-              f"({fmt.upper()}, filtro={flt})")
-        if fmt == "md":
-            info(a, "includes per-finding checkboxes ready for ticket workflows")
+        ok(a, f"{count(n, 'riesgo guardado', 'riesgos guardados')} en {c(a, 'b_yellow', path)}")
         return
 
-    # ---- interactive table mode -------------------------------------------
     flt = args[0].lower() if args else "all"
     if flt not in RISK_FILTERS:
-        error(a, f"unknown filter or format {flt!r} — use all, high, medium, md or csv")
+        error(a, f"no entiendo {flt!r}. Puedes poner all, high, medium, md o csv")
         return
-    if not (session.last_results or session.last_udp or session.last_fingerprints):
-        warn(a, "no audit in memory — run 'ports', 'udp' or 'fingerprint' first")
-        return
-
     findings = collect_findings(session)
-    high_n = sum(1 for f in findings if f["level"] == "high")
-    med_n = len(findings) - high_n
+    high = sum(1 for f in findings if f["level"] == "high")
+    medium = len(findings) - high
     if flt != "all":
         findings = [f for f in findings if f["level"] == flt]
-
-    print()
-    print(box_title(a, f"risk report — {flt} ({len(findings)} finding(s))"))
-    info(a, f"last audit: {c(a, 'b_red', str(high_n) + ' high')}{a.reset}, "
-            f"{c(a, 'yellow', str(med_n) + ' medium')}{a.reset} across "
-            f"{len(set(f['ip'] for f in findings))} host(s)")
+    box_title(a, "Qué arreglar")
     if not findings:
-        ok(a, f"no {flt} risk findings — your exposure looks clean")
+        ok(a, "no hay nada peligroso a la vista\n")
+        return
+    width, narrow = columns(), columns() < NARROW
+    lead_in = " " * (2 if narrow else 11)
+    for f in findings:
+        name = _host_info(session, f["ip"])[0]
+        print(f"  {pad(level_badge(a, f['level']), 8)} {c(a, 'white', plain_name(f['port'], f['service']))}"
+              f"{chr(10) + lead_in if narrow else '  '}"
+              f"{a.gray}{f['ip']}:{f['port']}/{f['proto']}{'  ' + name if name else ''}{a.reset}")
+        for mark, text in (("", f["reason"]), ("→ ", f["fix"])):
+            for i, line in enumerate(textwrap.wrap(text, max(24, min(width, 100) - len(lead_in) - 3))):
+                lead = mark if i == 0 else " " * len(mark)
+                print(f"{lead_in}{a.b_green if mark else a.gray}{lead}{line}{a.reset}")
         print()
-        return
-
-    print(f"  {a.bold}{'SEV':<8} {'HOST':<17} {'PORT':<12} {'SERVICE':<15} REASON{a.reset}")
-    print(f"  {a.gray}{RULE}{a.reset}")
-    for f in findings:
-        if f["level"] == "high":
-            sev = f"{a.bold}{a.b_red}HIGH{a.reset}"
-        else:
-            sev = f"{a.yellow}MED{a.reset}"
-        port = f"{f['port']}/{f['proto']}"
-        reason = f["reason"] or f["detail"]
-        print(f"  {pad(sev, 8)} {f['ip']:<17} {port:<12} {f['service']:<15} {a.gray}{reason}{a.reset}")
-        if f["fix"]:
-            print(f"  {'':<8} {a.cyan}↳ fix:{a.reset} {a.gray}{f['fix']}{a.reset}")
-    print(f"  {a.gray}{RULE}{a.reset}")
-
-    # most exposed host
-    per_host: dict[str, int] = {}
-    for f in findings:
-        per_host[f["ip"]] = per_host.get(f["ip"], 0) + (2 if f["level"] == "high" else 1)
-    worst = max(per_host.items(), key=lambda kv: kv[1])
-    warn(a, f"most exposed host: {c(a, 'b_yellow', worst[0])} "
-            f"(risk score {worst[1]}) — prioritize remediation there")
-    print()
-
-
-@_group("discovery")
-def cmd_udp(session: Session, args: list[str]) -> None:
-    """udp [cidr|ip] [top|all|spec] — audit common UDP service ports."""
-    a = session.ansi
-    target, range_arg = "", ""
-    for arg in args:
-        if not target and not looks_like_port_spec(arg):
-            target = arg
-        elif not range_arg:
-            range_arg = arg
-    if not target:
-        target = session.target
-        if not target:
-            error(a, "no target set — usage: udp <cidr|ip> [range]  (or 'set target <cidr>' first)")
-            return
-    if range_arg:
-        session.udp_range = range_arg
-    if validate_target(a, target) is None:
-        return
-    spec = getattr(session, "udp_range", "top")
-    port_list = TOP_UDP_PORTS if spec in ("top", "top100", "", "default") else None
-    if port_list is None:
-        if spec in ("all", "1-65535"):
-            port_list = list(range(1, 65536))
-            warn(a, "a full UDP sweep is very slow (mostly per-port timeouts)")
-        else:
-            try:
-                port_list = parse_ports(spec)
-            except ValueError as exc:
-                error(a, str(exc))
-                return
-    if "/" in target:
-        session.target = target
-    results = scan_udp(session, target, port_list)
-    session.last_udp = results
-    print_udp_table(a, results)
+    info(a, f"en total, {counts_text(a, high, medium)}")
 
 
 # ============================================================
-#  Session profiles (~/.netspectre/profiles/*.json)
+#  Perfiles guardados (~/.netspectre/profiles/*.json)
 # ============================================================
 
 PROFILE_KEYS = [
@@ -1953,9 +1985,9 @@ def load_profile(session: Session, name: str) -> int:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
     except FileNotFoundError:
-        raise ValueError(f"profile {name!r} not found — run 'profile list'") from None
+        raise ValueError(f"no hay ningún perfil {name!r}") from None
     except (OSError, ValueError) as exc:
-        raise ValueError(f"cannot read profile {name!r}: {exc}") from None
+        raise ValueError(f"no he podido leer el perfil {name!r}: {exc}") from None
     values = data.get("values", {})
     applied = 0
     errors: list[str] = []
@@ -1975,8 +2007,7 @@ def load_profile(session: Session, name: str) -> int:
         except ValueError as exc:
             errors.append(f"{key}: {exc}")
     if errors:  # partial loads are reported honestly
-        warn(session.ansi, f"{len(errors)} value(s) in profile {name!r} failed validation: "
-                           f"{'; '.join(errors)}")
+        warn(session.ansi, f"hay ajustes del perfil {name!r} que no valen: {'; '.join(errors)}")
     return applied
 
 
@@ -2002,196 +2033,139 @@ def save_profile(session: Session, name: str, note: str = "") -> None:
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, indent=2, ensure_ascii=False)
     except OSError as exc:
-        raise ValueError(f"could not write profile {name!r}: {exc}") from None
+        raise ValueError(f"no he podido guardar el perfil {name!r}: {exc}") from None
 
 
 def delete_profile(name: str) -> None:
     path = profile_path(name)
     if not os.path.isfile(path):
-        raise ValueError(f"profile {name!r} not found — run 'profile list'")
+        raise ValueError(f"no hay ningún perfil {name!r}")
     try:
         os.remove(path)
     except OSError as exc:
-        raise ValueError(f"could not delete profile {name!r}: {exc}") from None
+        raise ValueError(f"no he podido borrar el perfil {name!r}: {exc}") from None
 
 
 def print_profile_row(ansi: Ansi, name: str, saved: str, values: dict) -> None:
-    tgt = values.get("target", "(unset)") or "(unset)"
     extras = []
     if values.get("port_range", "top100") != "top100":
-        extras.append(f"ports={values['port_range']}")
+        extras.append(f"puertos {values['port_range']}")
     if values.get("udp_range", "top") not in ("top", None):
-        extras.append(f"udp={values['udp_range']}")
-    if values.get("ping_sweep"):
-        extras.append("icmp")
-    detail = " ".join(extras)
-    print(f"  {pad(c(ansi, 'b_cyan', name), 20)} {ansi.gray}{saved:<20}{ansi.reset} "
-          f"{tgt:<20} {ansi.gray}{detail}{ansi.reset}")
+        extras.append(f"udp {values['udp_range']}")
+    print(f"  {pad(c(ansi, 'b_cyan', name), 18)} {values.get('target') or 'tu red':<20} "
+          f"{ansi.gray}{saved}  {'  '.join(extras)}{ansi.reset}")
 
 
-@_group("config")
 def cmd_profile(session: Session, args: list[str]) -> None:
-    """profile save|load|list|show|delete [name] [note] — persist session config."""
+    """profile save|load|list|show|delete [nombre] [nota]: guarda los ajustes."""
     a = session.ansi
     sub = args[0].lower() if args else "list"
     name = args[1] if len(args) > 1 else ""
-    note = " ".join(args[2:]) if len(args) > 2 else ""
+    note = " ".join(args[2:])
 
     if sub in ("list", "ls", ""):
         profiles = list_profiles()
-        print()
-        print(box_title(a, f"saved profiles ({len(profiles)})"))
-        if not profiles:
-            warn(a, "no profiles yet — create one with: profile save home")
-        else:
-            print(f"  {a.bold}{'NAME':<20} {'SAVED':<20} {'TARGET':<20} EXTRAS{a.reset}")
-            print(f"  {a.gray}{RULE}{a.reset}")
-            for p in profiles:
-                print_profile_row(a, p["name"], p["saved"], p["values"])
-            print(f"  {a.gray}{RULE}{a.reset}")
-        print(f"  {a.gray}usage: profile save|load|show|delete <name> [note]{a.reset}\n")
+        box_title(a, f"Perfiles guardados ({len(profiles)})")
+        for p in profiles:
+            print_profile_row(a, p["name"], p["saved"], p["values"])
+        print(f"  {a.gray}para guardar los ajustes de ahora: profile save casa{a.reset}\n")
         return
-
     if not name:
-        error(a, f"usage: profile {sub} <name>" + (" [note]" if sub == "save" else ""))
+        error(a, f"se escribe: profile {sub} <nombre>")
         return
     if not valid_profile_name(name):
-        error(a, "profile name must be 1-64 chars: letters, digits, '.', '_', '-'")
+        error(a, "el nombre solo puede llevar letras, números, «.», «_» y «-»")
         return
-
-    if sub in ("save", "store", "create"):
-        try:
-            save_profile(session, name, note)
-        except ValueError as exc:
-            error(a, str(exc))
-            return
-        ok(a, f"profile {c(a, 'b_yellow', name)} saved "
-              f"(target={session.target or '(unset)'}) → {profile_path(name)}")
-    elif sub in ("load", "restore", "use"):
-        try:
-            n = load_profile(session, name)
-        except ValueError as exc:
-            error(a, str(exc))
-            return
-        session.profile_name = name
-        ok(a, f"profile {c(a, 'b_yellow', name)} loaded — {n} option(s) applied")
-        info(a, f"target => {session.target or '(unset)'}")
-    elif sub in ("show", "view", "cat"):
-        profiles = {p["name"]: p for p in list_profiles()}
-        if name not in profiles:
-            error(a, f"profile {name!r} not found — run 'profile list'")
-            return
-        p = profiles[name]
-        print()
-        print(box_title(a, f"profile: {name}"))
-        print(f"  {a.gray}saved:{a.reset} {p['saved']}    {a.gray}note:{a.reset} {p.get('note', '') or '-'}")
-        for key in PROFILE_KEYS:
-            if key in p["values"]:
-                v = p["values"][key]
-                v = "on" if v is True else "off" if v is False else str(v)
-                print(f"  {pad(c(a, 'b_cyan', key), 14)} {c(a, 'b_yellow', v)}")
-        print()
-    elif sub in ("delete", "del", "rm", "remove"):
-        try:
-            delete_profile(name)
-        except ValueError as exc:
-            error(a, str(exc))
-            return
-        ok(a, f"profile {c(a, 'b_yellow', name)} deleted")
-    else:
-        error(a, f"unknown subcommand {sub!r} — use save, load, list, show or delete")
-
-
-@_group("discovery")
-def cmd_osint(session: Session, args: list[str]) -> None:
-    """Local intelligence: public IP + interface info + ARP cache."""
-    a = session.ansi
-    print()
-    print(box_title(a, "local intelligence"))
-    info(a, f"host: {c(a, 'white', socket.gethostname())} · local IP: "
-            f"{c(a, 'white', local_ip())}")
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("1.1.1.1", 53))
-            info(a, f"detected egress route via {c(a, 'white', s.getsockname()[0])}")
-    except OSError:
-        pass
-    info(a, f"platform: {c(a, 'gray', platform.platform())} · python {platform.python_version()}")
+        if sub in ("save", "store", "create"):
+            save_profile(session, name, note)
+            ok(a, f"perfil {c(a, 'b_yellow', name)} guardado")
+        elif sub in ("load", "restore", "use"):
+            load_profile(session, name)
+            session.profile_name = name
+            ok(a, f"perfil {c(a, 'b_yellow', name)} cargado: {session.aim()}")
+        elif sub in ("show", "view", "cat"):
+            p = {x["name"]: x for x in list_profiles()}.get(name)
+            if p is None:
+                raise ValueError(f"no hay ningún perfil {name!r}")
+            box_title(a, f"Perfil {name}")
+            if p.get("note"):
+                print(f"  {a.gray}{p['note']}{a.reset}")
+            for key in PROFILE_KEYS:
+                if key in p["values"]:
+                    v = p["values"][key]
+                    v = {True: "sí", False: "no", None: "sin límite"}.get(v, v) if not isinstance(v, (int, float)) \
+                        or isinstance(v, bool) else v
+                    print(f"  {pad(c(a, 'b_cyan', key), 14)} {v}")
+            print()
+        elif sub in ("delete", "del", "rm", "remove"):
+            delete_profile(name)
+            ok(a, f"perfil {c(a, 'b_yellow', name)} borrado")
+        else:
+            raise ValueError(f"no entiendo {sub!r}. Puedes poner save, load, list, show o delete")
+    except ValueError as exc:
+        error(a, str(exc))
+
+
+def cmd_osint(session: Session, args: list[str]) -> None:
+    """Este equipo y los vecinos que ya conoce, sin escanear nada."""
+    a = session.ansi
+    box_title(a, "Este equipo")
+    for key, value in (("nombre", socket.gethostname()), ("dirección", session.me),
+                       ("router", session.gateway or "no se sabe"), ("redes", ", ".join(local_subnets())),
+                       ("sistema", platform.platform())):
+        print(f"  {pad(c(a, 'b_cyan', key), 14)} {value}")
     arp = arp_table()
-    if arp:
-        info(a, f"ARP cache: {len(arp)} entr{'y' if len(arp) == 1 else 'ies'}")
-        for ip, (mac, vendor) in sorted(arp.items(), key=lambda kv: ipaddress.ip_address(kv[0]))[:12]:
-            v = f" {a.gray}({vendor}){a.reset}" if vendor else ""
-            print(f"      {a.gray}·{a.reset} {ip:<16} {c(a, 'gray', mac)}{v}")
-    else:
-        warn(a, "ARP cache empty or unreadable on this platform")
+    box_title(a, f"Vecinos que ya conoce ({len(arp)})")
+    for ip, (mac, vendor) in sorted(arp.items(), key=lambda kv: _ip_sort_key(kv[0])):
+        print(f"  {ip:<16} {a.gray}{mac}{a.reset}  {vendor}")
     print()
 
 
-@_group("core")
 def cmd_status(session: Session, args: list[str]) -> None:
     a = session.ansi
-    hosts = len(session.last_hosts)
-    last_results = getattr(session, "last_results", {})
-    open_ports = sum(len(p) for p in last_results.values())
-    udp_open = sum(1 for lst in session.last_udp.values() for r in lst if r.state == "open")
     findings = collect_findings(session)
-    high_n = sum(1 for f in findings if f["level"] == "high")
-    med_n = len(findings) - high_n
-    print()
-    print(box_title(a, "session status"))
+    high = sum(1 for f in findings if f["level"] == "high")
+    tcp = sum(len(p) for p in session.last_results.values())
+    udp = sum(1 for lst in session.last_udp.values() for r in lst if r.state == "open")
+    limit = lambda n: "sin límite" if n is None else f"como mucho {n}"  # noqa: E731
+    box_title(a, "Estado")
     rows = [
-        ("uptime", session.uptime()),
-        ("target", session.target or "(unset)"),
-        ("port_range", session.port_range),
-        ("timeouts", f"host={session.host_timeout}s port={session.port_timeout}s udp={session.udp_timeout}s"),
-        ("workers", f"hosts={session.host_workers} ports={session.port_workers} udp={session.udp_workers}"),
-        ("ping_sweep", "on" if session.ping_sweep else "off"),
-        ("last scan", f"{hosts} live host(s) in memory"),
-        ("last audit", f"{open_ports} open port(s) in memory"),
-        ("last fingerprints", f"{len(getattr(session, 'last_fingerprints', {}))} HTTP endpoint(s) in memory"),
-        ("profile", session.profile_name or "(none)"),
-        ("last udp", f"{udp_open} UDP port(s) answering in memory"),
-        ("risk found", f"{high_n} high · {med_n} medium"),
-        ("risk gate", f"high {'off' if session.max_high is None else chr(8804) + ' ' + str(session.max_high)} · "
-                      f"medium {'off' if session.max_medium is None else chr(8804) + ' ' + str(session.max_medium)}"),
-        ("probes sent", f"{session.ips_scanned} host-probe(s) · {session.ports_tested} port-probe(s)"),
-        ("logging", session.log_path or "off"),
-        ("colors", "on" if session.color else "off"),
+        ("objetivo", session.aim()),
+        ("aparatos", str(len(session.last_hosts))),
+        ("puertos", f"{tcp} por TCP y {udp} por UDP"),
+        ("webs", str(len(session.last_fingerprints))),
+        ("riesgos", f"{count(high, 'peligro', 'peligros')} y {len(findings) - high} por revisar"),
+        ("límites", f"peligros {limit(session.max_high)}, por revisar {limit(session.max_medium)}"),
+        ("perfil", session.profile_name or "ninguno"),
+        ("registro", session.log_path or "apagado"),
+        ("abierto", session.uptime()),
     ]
-    width = max(len(k) for k, _ in rows)
     for k, v in rows:
-        print(f"  {c(a, 'b_cyan', k.ljust(width))} {a.gray}::{a.reset} {v}")
+        print(f"  {pad(c(a, 'b_cyan', k), 12)} {v}")
     print()
 
 
-@_group("output")
 def cmd_history(session: Session, args: list[str]) -> None:
     a = session.ansi
-    if not session.history:
-        info(a, "history is empty")
-        return
-    print()
-    print(box_title(a, "command history"))
+    box_title(a, "Lo que has escrito")
     for i, line in enumerate(session.history[-30:], start=max(1, len(session.history) - 29)):
         print(f"  {a.gray}{i:>4}{a.reset}  {line}")
     print()
 
 
 def build_report(session: Session) -> dict:
-    """Assemble the full JSON report document (shared by 'save' and --json)."""
-    results = getattr(session, "last_results", {})
-    udp_results = getattr(session, "last_udp", {})
+    """El informe en JSON. Los nombres de los campos no cambian: hay scripts que los leen."""
     findings = collect_findings(session)
     return {
         "tool": "NetSpectre",
         "version": __version__,
         "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "target": session.target,
+        "target": session.aim(),
         "hosts": [h.to_dict() for h in session.last_hosts],
-        "open_ports": {ip: [p.__dict__ for p in ports] for ip, ports in results.items()},
-        "udp": {ip: [r.__dict__ for r in lst] for ip, lst in udp_results.items()},
-        "fingerprints": dict(getattr(session, "last_fingerprints", {})),
+        "open_ports": {ip: [p.__dict__ for p in ports] for ip, ports in session.last_results.items()},
+        "udp": {ip: [r.__dict__ for r in lst] for ip, lst in session.last_udp.items()},
+        "fingerprints": dict(session.last_fingerprints),
         "risk_summary": {
             "high": sum(1 for f in findings if f["level"] == "high"),
             "medium": sum(1 for f in findings if f["level"] == "medium"),
@@ -2200,88 +2174,85 @@ def build_report(session: Session) -> dict:
     }
 
 
-@_group("output")
 def cmd_save(session: Session, args: list[str]) -> None:
     a = session.ansi
-    path = args[0] if args else f"netspectre-report-{time.strftime('%Y%m%d-%H%M%S')}.json"
-    hosts = session.last_hosts
-    results = getattr(session, "last_results", {})
-    udp_results = getattr(session, "last_udp", {})
-    fps = getattr(session, "last_fingerprints", {})
-    if not hosts and not results and not udp_results and not fps:
-        warn(a, "nothing to save yet — run 'hosts', 'ports', 'udp' or 'fingerprint' first")
+    if not (session.last_hosts or session.last_results or session.last_udp or session.last_fingerprints):
+        warn(a, "aún no hay nada que guardar. Escribe «todo» para revisar la red entera")
         return
-    report = build_report(session)
+    path = args[0] if args else f"netspectre-report-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    kind = path.rsplit(".", 1)[-1].lower()
+    if kind in ("md", "csv"):
+        cmd_risks(session, [kind, path])
+        return
     try:
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump(report, fh, indent=2, ensure_ascii=False)
+            json.dump(build_report(session), fh, indent=2, ensure_ascii=False)
     except OSError as exc:
-        error(a, f"could not write {path!r}: {exc}")
+        error(a, f"no he podido escribir {path!r}: {exc}")
         return
-    high = report["risk_summary"]["high"]
-    med = report["risk_summary"]["medium"]
-    findings = report["risk_summary"]["findings"]
-    udp_rows = sum(1 for v in udp_results.values() for r in v if r.state == "open")
-    ok(a, f"report saved to {c(a, 'b_yellow', path)} "
-          f"({len(hosts)} host(s), {sum(len(v) for v in results.values())} tcp + {udp_rows} udp open port(s), "
-          f"{len(fps)} fingerprint(s))")
-    if findings:
-        warn(a, f"includes risk summary: {c(a, 'b_red', str(high) + ' high')}{a.reset}, "
-                f"{c(a, 'yellow', str(med) + ' medium')}{a.reset} finding(s)")
+    ok(a, f"informe guardado en {c(a, 'b_yellow', path)}")
 
 
-@_group("output")
 def cmd_clear(session: Session, args: list[str]) -> None:
     sys.stdout.write("\033[2J\033[H" if session.color else "\n" * 50)
     sys.stdout.flush()
 
 
-@_group("core")
+def cmd_panel(session: Session, args: list[str]) -> None:
+    """Abre el panel del navegador con los ajustes de ahora."""
+    import panel
+    panel.serve(session)
+
+
 def cmd_exit(session: Session, args: list[str]) -> None:
-    a = session.ansi
-    print(f"\n  {a.magenta}[*]{a.reset} shutting down NetSpectre — happy hunting. "
-          f"{a.gray}o/\n{a.reset}")
+    print(f"\n  {session.ansi.gray}Hasta luego.{session.ansi.reset}\n")
     session.quit = True
 
 
 COMMANDS: dict[str, Command] = {}
+_UNIQUE: list[Command] = []
 
 
 def _register() -> None:
-    def add(name, helptext, usage, fn, aliases=(), group="core"):
-        cmd = Command(name, helptext, usage, fn, aliases)
-        cmd.group = group  # type: ignore[attr-defined]
-        COMMANDS[name] = cmd
-        for al in aliases:
-            COMMANDS[al] = cmd
+    def add(name, helptext, usage, fn, aliases=(), group="buscar"):
+        cmd = Command(name, helptext, usage, fn, aliases, group)
+        _UNIQUE.append(cmd)
+        for key in (name, *aliases):
+            COMMANDS[key] = cmd
 
-    add("help", "show this help or details for a command", "help [command]", cmd_help, ("?", "h"))
-    add("hosts", "discover active hosts on a subnet or single IP", "hosts [cidr|ip]", cmd_hosts, ("scan", "sweep"), "discovery")
-    add("ports", "audit open TCP ports (optional range)", "ports [cidr|ip] [top100|all|spec]", cmd_ports, ("portscan", "audit"), "discovery")
-    add("udp", "audit common UDP service ports (optional range)", "udp [cidr|ip] [top|all|spec]", cmd_udp, ("udpscan",), "discovery")
-    add("fingerprint", "identify HTTP services (async multi-layer engine)", "fingerprint [cidr|ip] [range]", cmd_fingerprint, ("fp", "fingerprint"), "discovery")
-    add("risks", "risk findings table + md/csv export for ticketing", "risks [all|high|medium] | md|csv [filter] [file]", cmd_risks, ("risk", "vulns"), "discovery")
-    add("osint", "local intel: host, egress route and ARP cache", "osint", cmd_osint, ("arp",), "discovery")
-    add("set", "view or change session options", "set [option] [value]", cmd_set, ("config",), "config")
-    add("profile", "save/load session configs between runs", "profile save|load|list|show|delete [name]", cmd_profile, ("profiles", "pf"), "config")
-    add("status", "session summary and scan statistics", "status", cmd_status, ("st", "info"), "core")
-    add("history", "show recent commands", "history", cmd_history, ("hist",), "output")
-    add("save", "export last results to a JSON report", "save [file.json]", cmd_save, ("report", "export"), "output")
-    add("clear", "clear the terminal screen", "clear", cmd_clear, ("cls",), "output")
-    add("exit", "leave NetSpectre", "exit", cmd_exit, ("quit", "q"), "core")
+    add("todo", "revisa la red entera, de principio a fin", "todo [red|ip]", cmd_all, ("all", "escanear"))
+    add("hosts", "busca los aparatos encendidos", "hosts [red|ip]", cmd_hosts, ("aparatos", "scan", "sweep"))
+    add("ports", "mira qué puertos tienen abiertos", "ports [red|ip] [top100|all|22,80|1000-2000]", cmd_ports,
+        ("puertos", "portscan", "audit"))
+    add("udp", "lo mismo, con los puertos UDP", "udp [red|ip] [top|all|53,123]", cmd_udp, ("udpscan",))
+    add("fingerprint", "averigua qué hay detrás de cada web", "fingerprint [red|ip] [puertos]", cmd_fingerprint,
+        ("webs", "fp"))
+    add("risks", "qué es peligroso y cómo se arregla", "risks [high|medium] | risks md|csv [archivo]", cmd_risks,
+        ("riesgos", "risk", "vulns"))
+    add("osint", "este equipo y los vecinos que ya conoce", "osint", cmd_osint, ("vecinos", "arp"))
+    add("set", "ver o cambiar los ajustes", "set [ajuste] [valor]", cmd_set, ("ajustes", "config"), "ajustes")
+    add("profile", "guardar los ajustes para otro día", "profile save|load|list|show|delete [nombre]", cmd_profile,
+        ("perfil", "profiles", "pf"), "ajustes")
+    add("save", "guarda el informe (.json, .md o .csv)", "save [archivo]", cmd_save,
+        ("guardar", "report", "export"), "guardar")
+    add("status", "qué se ha encontrado hasta ahora", "status", cmd_status, ("estado", "st", "info"), "guardar")
+    add("panel", "abre el panel en el navegador", "panel", cmd_panel, (), "otros")
+    add("history", "lo que has escrito", "history", cmd_history, ("historial", "hist"), "otros")
+    add("clear", "limpia la pantalla", "clear", cmd_clear, ("limpiar", "cls"), "otros")
+    add("help", "esta ayuda", "help [comando]", cmd_help, ("ayuda", "?", "h"), "otros")
+    add("exit", "salir", "exit", cmd_exit, ("salir", "quit", "q"), "otros")
 
 
 _register()
 
 
 # ============================================================
-#  REPL loop
+#  Consola
 # ============================================================
 
 def tokenize(line: str) -> list[str]:
     try:
-        import shlex
-        return shlex.split(line)
+        return shlex.split(line, posix=not _IS_WIN)   # en Windows, C:\ruta lleva barras de verdad
     except ValueError:
         return line.split()
 
@@ -2294,65 +2265,58 @@ def repl(session: Session) -> None:
     a = session.ansi
     signal.signal(signal.SIGINT, handler_sigint)
     history_file = os.path.join(os.path.expanduser("~"), ".netspectre_history")
-
-    try:  # optional GNU history niceties when readline exists
-        import readline  # noqa: F401
+    try:  # historial y tabulador, si el sistema trae readline
+        import readline
         try:
-            readline.read_history_file(history_file)  # type: ignore[union-attr]
+            readline.read_history_file(history_file)
         except OSError:
             pass
+        readline.set_completer(
+            lambda text, i: ([f"{k} " for k in sorted(COMMANDS) if k.startswith(text)] + [None])[i])
+        readline.parse_and_bind("tab: complete")
     except ImportError:
         readline = None  # type: ignore[assignment]
 
-    print(c(a, "gray", "  type 'help' for the command list, 'status' for session state.\n"))
+    print(f"  Escribe {c(a, 'b_cyan', 'todo')} para revisar {c(a, 'white', session.aim())} entera, "
+          f"o {c(a, 'b_cyan', 'help')} para ver los comandos.\n")
 
     while not session.quit:
         try:
             line = input(session.prompt()).strip()
         except (EOFError, KeyboardInterrupt):
-            print()
             cmd_exit(session, [])
             break
-
         if not line:
             continue
         session.history.append(line)
-        if readline:
-            try:
-                readline.append_history_file(1, history_file)  # type: ignore[union-attr]
-            except (OSError, AttributeError, FileNotFoundError):
-                pass
-
         parts = tokenize(line)
-        name, args = parts[0].lower(), parts[1:]
-        cmd = COMMANDS.get(name)
+        cmd = COMMANDS.get(parts[0].lower())
         if not cmd:
-            error(a, f"unknown command {name!r} — type {c(a, 'b_cyan', 'help')} "
-                     f"to list available commands")
+            unknown_command(session, parts[0])
             continue
+        session.stop.clear()
         try:
-            cmd.run(session, args)
+            cmd.run(session, [p.strip("\"'") for p in parts[1:]])
         except KeyboardInterrupt:
             print()
-            warn(a, "operation cancelled by user (scan results so far kept in memory)")
-        except Exception as exc:  # noqa: BLE001 - console must never crash
-            error(a, f"unhandled error in '{name}': {exc}")
+            warn(a, "parado. Lo que ya se había encontrado sigue guardado")
+        except Exception as exc:  # noqa: BLE001 - la consola no se cae nunca
+            error(a, f"algo ha fallado en «{parts[0]}»: {exc}")
 
     if readline:
         try:
-            readline.write_history_file(history_file)  # type: ignore[union-attr]
+            readline.write_history_file(history_file)
         except OSError:
             pass
 
 
 def main() -> int:
-    """Entry point (also used by the 'netspectre' console script)."""
+    """Por aquí se entra (también con el comando 'netspectre' de pip)."""
     _fix_output_encoding()
     try:
         return _main()
     except BrokenPipeError:
-        # stdout was piped into something that stopped reading (head, grep -q…):
-        # leave quietly instead of dumping a traceback (recipe from the Python docs)
+        # la salida iba a algo que ha dejado de leer (head, grep -q…): se sale sin ruido
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, sys.stdout.fileno())
         return 1
@@ -2361,30 +2325,30 @@ def main() -> int:
 def _main() -> int:
     parser = argparse.ArgumentParser(
         prog="netspectre",
-        description="NetSpectre — interactive local network auditing toolkit "
-                    "(authorized use only).",
-        epilog="example: python netspectre.py --target 192.168.1.0/24",
+        description="Mira qué aparatos hay en tu red, qué tienen abierto y cómo cerrarlo. "
+                    "Sin opciones abre un panel en el navegador.",
+        epilog="Úsalo solo en redes tuyas o con permiso.",
     )
-    parser.add_argument("-t", "--target", help="default target CIDR/IP for the session")
-    parser.add_argument("-p", "--profile", metavar="NAME", help="load a saved session profile at startup")
-    parser.add_argument("--no-color", action="store_true", help="disable ANSI colors")
-    parser.add_argument("--plain", action="store_true", help="non-interactive: run 'hosts' then 'ports' and exit")
-    parser.add_argument("--ports", metavar="SPEC",
-                        help="TCP port set: top100 | all | 22,80,443 | 1000-2000 (default: top100)")
-    parser.add_argument("--udp", metavar="SPEC", nargs="?", const="top", default=None,
-                        help="also run the UDP audit in --plain mode: top | all | 53,123,161 (bare --udp = top)")
+    parser.add_argument("-c", "--console", "--consola", action="store_true", help="abre la consola en vez del panel")
+    parser.add_argument("-t", "--target", help="la red o la IP que se mira, como 192.168.1.0/24")
+    parser.add_argument("-p", "--profile", metavar="NOMBRE", help="empieza con un perfil guardado")
+    parser.add_argument("--ports", metavar="PUERTOS", help="top100, all, 22,80,443 o 1000-2000 (por defecto, top100)")
+    parser.add_argument("--udp", metavar="PUERTOS", nargs="?", const="top", default=None,
+                        help="mira también UDP: top, all o 53,123,161")
+    parser.add_argument("--plain", action="store_true", help="sin preguntar nada: escanea, lo cuenta y sale")
+    parser.add_argument("--json", action="store_true", help="con --plain: el informe en JSON por la salida normal")
     parser.add_argument("--max-high", type=int, default=None, metavar="N",
-                        help="CI gate: exit 1 if high findings exceed N (overrides profile)")
+                        help="con --plain: sale con error si hay más de N peligros")
     parser.add_argument("--max-medium", type=int, default=None, metavar="N",
-                        help="CI gate: exit 1 if medium findings exceed N (overrides profile)")
-    parser.add_argument("--json", action="store_true",
-                        help="with --plain: JSON report to stdout (progress goes to stderr; pipe into jq)")
-    parser.add_argument("--log", metavar="FILE", help="append scan events to FILE")
+                        help="con --plain: sale con error si hay más de N por revisar")
+    parser.add_argument("--no-browser", action="store_true", help="enciende el panel sin abrir el navegador")
+    parser.add_argument("--no-color", action="store_true", help="sin colores")
+    parser.add_argument("--log", metavar="ARCHIVO", help="va apuntando lo que encuentra")
     parser.add_argument("-V", "--version", action="version", version=f"NetSpectre {__version__}")
     args = parser.parse_args()
 
     if args.json and not args.plain:
-        parser.error("--json requires --plain (it controls the non-interactive report)")
+        parser.error("--json necesita --plain")
 
     color = sys.stdout.isatty() and not args.no_color and os.environ.get("NO_COLOR") is None
     ansi = Ansi(color)
@@ -2395,48 +2359,47 @@ def _main() -> int:
             session.profile_name = args.profile
         except ValueError as exc:
             error(ansi, str(exc))
-    if args.ports:
+    for spec, flag, attr in ((args.ports, "--ports", "port_range"), (args.udp, "--udp", "udp_range")):
+        if spec is None:
+            continue
         try:
-            parse_ports(args.ports)  # fail fast with a clean CLI error
+            parse_ports(spec)
         except ValueError as exc:
-            parser.error(f"--ports: {exc}")
-        session.port_range = args.ports  # CLI flag wins over the profile
-    if args.udp is not None and args.udp not in ("top", "top100"):
-        try:
-            parse_ports(args.udp)  # 'top' never reaches here; validate explicit specs only
-        except ValueError as exc:
-            parser.error(f"--udp: {exc}")
-        session.udp_range = args.udp
+            parser.error(f"{flag}: {exc}")
+        setattr(session, attr, spec)   # lo que se escribe manda sobre el perfil
     if args.target:
-        session.target = args.target  # CLI flag wins over the profile
+        try:
+            apply_set(session, "target", args.target)
+        except ValueError as exc:
+            parser.error(f"--target: {exc}")
     for flag, attr in ((args.max_high, "max_high"), (args.max_medium, "max_medium")):
         if flag is not None:
             if flag < 0:
-                parser.error(f"--{attr.replace('_', '-')} must be >= 0")
-            setattr(session, attr, flag)  # CLI flags win over the profile
-    if args.log:
-        session.log_path = args.log
-
-    real_stdout = sys.stdout
-    if args.json:
-        sys.stdout = sys.stderr  # every human-facing print must stay out of the pipe
-
-    if sys.stdout.isatty():
-        sys.stdout.write("\033[2J\033[H" if color else "\n" * 2)
-    draw_banner(ansi)
-    info(ansi, f"session started — {time.strftime('%Y-%m-%d %H:%M:%S')}")
-    if session.profile_name:
-        info(ansi, f"profile: {c(ansi, 'b_yellow', session.profile_name)} · target: "
-                   f"{session.target or '(unset)'}")
-    if args.ports:
-        info(ansi, f"tcp port set: {c(ansi, 'b_yellow', args.ports)}")
-    if args.udp is not None:
-        info(ansi, f"udp audit enabled: {c(ansi, 'b_yellow', args.udp)}")
-    info(ansi, f"local address: {local_ip()} · auto-detected subnet: {session.subnet}")
-    warn(ansi, "use only on networks you are authorized to test (e.g. your own LAN)\n")
+                parser.error(f"--{attr.replace('_', '-')} tiene que ser 0 o más")
+            setattr(session, attr, flag)
+    session.log_path = args.log or ""
 
     if args.plain:
-        target = session.target or session.subnet
+        return run_plain(session, args)
+
+    # Sin opciones se abre el panel. Por SSH o con los comandos por tubería no hay
+    # navegador delante: ahí sale la consola de siempre.
+    if args.console or not sys.stdin.isatty() or os.environ.get("SSH_CONNECTION"):
+        draw_banner(ansi)
+        repl(session)
+        return 0
+    import panel
+    draw_banner(ansi)
+    return panel.serve(session, open_browser=not args.no_browser)
+
+
+def run_plain(session: Session, args: argparse.Namespace) -> int:
+    """Modo para scripts y CI: escanea, lo cuenta y sale con 0, 1 o 130."""
+    ansi, real_stdout = session.ansi, sys.stdout
+    if args.json:
+        sys.stdout = sys.stderr  # por la salida normal solo va el JSON
+    try:
+        target = session.aim()
         try:
             cmd_hosts(session, [target])
             cmd_ports(session, [target])
@@ -2444,27 +2407,25 @@ def _main() -> int:
                 cmd_udp(session, [target, args.udp])
         except KeyboardInterrupt:
             print()
-            warn(ansi, "interrupted by user")
+            warn(ansi, "parado")
             return 130
         breaches = evaluate_risk_gate(session)
         if args.json:
-            # the redirect stays on: gate messages below go to stderr, the pipe gets JSON only
             json.dump(build_report(session), real_stdout, indent=2, ensure_ascii=False)
             real_stdout.write("\n")
             real_stdout.flush()
+        for b in breaches:
+            error(ansi, f"no pasa: {b}")
         if breaches:
-            for b in breaches:
-                error(ansi, f"risk gate FAILED — {b}")
-            error(ansi, "audit does not pass the configured severity thresholds (exit 1)")
             return 1
         if session.max_high is not None or session.max_medium is not None:
-            ok(ansi, "risk gate passed — findings within the configured thresholds")
+            ok(ansi, "pasa: los riesgos están dentro de los límites")
         return 0
-
-    sys.stdout = real_stdout  # defensive: --json implies --plain, but never leak the redirect
-    repl(session)
-    return 0
+    finally:
+        sys.stdout = real_stdout
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # el panel importa este módulo por su nombre: así solo hay una copia en marcha
+    from netspectre import main as _start
+    sys.exit(_start())

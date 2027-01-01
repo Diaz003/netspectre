@@ -50,7 +50,7 @@ def test_help_flag_exits_zero():
 def test_repl_session_status_then_exit_exits_zero():
     res = run_cli(["--no-color"], stdin="status\nexit\n")
     assert res.returncode == 0
-    assert "session status" in res.stdout.lower()
+    assert "objetivo" in res.stdout
 
 
 def test_repl_quit_alias_exits_zero():
@@ -72,7 +72,7 @@ def test_unknown_flag_exits_two():
 def test_json_requires_plain_exits_two():
     res = run_cli(["--json"])
     assert res.returncode == 2
-    assert "--json requires --plain" in res.stderr
+    assert "--json necesita --plain" in res.stderr
 
 
 def test_invalid_ports_spec_exits_two():
@@ -105,11 +105,10 @@ def test_risk_gate_fails_with_exit_one_when_high_exceeds_limit():
         "sys.exit(ns.main())"
     )
     res = subprocess.run(
-        [sys.executable, "-c", driver], capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", driver], capture_output=True, text=True, encoding="utf-8", timeout=120
     )
     assert res.returncode == 1, res.stdout + res.stderr
-    assert "risk gate FAILED" in res.stdout
-    assert "high findings: 2 > limit 0" in res.stdout
+    assert "no pasa: peligros: 2, y el límite es 0" in res.stdout
 
 
 def test_risk_gate_passes_within_thresholds_exits_zero():
@@ -125,10 +124,10 @@ def test_risk_gate_passes_within_thresholds_exits_zero():
         "sys.exit(ns.main())"
     )
     res = subprocess.run(
-        [sys.executable, "-c", driver], capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", driver], capture_output=True, text=True, encoding="utf-8", timeout=120
     )
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "risk gate passed" in res.stdout
+    assert "pasa: los riesgos" in res.stdout
 
 
 def test_risk_gate_medium_only_breach_exits_one():
@@ -143,10 +142,10 @@ def test_risk_gate_medium_only_breach_exits_one():
         "sys.exit(ns.main())"
     )
     res = subprocess.run(
-        [sys.executable, "-c", driver], capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", driver], capture_output=True, text=True, encoding="utf-8", timeout=120
     )
     assert res.returncode == 1
-    assert "medium findings: 1 > limit 0" in res.stdout
+    assert "no pasa: por revisar: 1, y el límite es 0" in res.stdout
 
 
 def test_risk_gate_not_configured_always_exits_zero():
@@ -162,7 +161,7 @@ def test_risk_gate_not_configured_always_exits_zero():
         "sys.exit(ns.main())"
     )
     res = subprocess.run(
-        [sys.executable, "-c", driver], capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", driver], capture_output=True, text=True, encoding="utf-8", timeout=120
     )
     assert res.returncode == 0
 
@@ -191,7 +190,7 @@ def test_plain_json_report_is_valid_and_complete():
 def test_repl_survives_unknown_command_and_exit_still_zero():
     res = run_cli(["--no-color"], stdin="bogus-command\nexit\n")
     assert res.returncode == 0
-    assert "unknown" in res.stdout.lower() or "help" in res.stdout.lower()
+    assert "no conozco el comando" in res.stdout
 
 
 def test_repl_help_lists_core_commands():
@@ -207,5 +206,29 @@ def test_repl_output_survives_a_pipe_without_utf8(codepage):
     res = run_cli(["--no-color"], stdin="help\nexit\n",
                   env={**os.environ, "PYTHONIOENCODING": codepage, "PYTHONUTF8": "0"})
     assert res.returncode == 0
-    assert "unhandled error" not in res.stdout
+    assert "algo ha fallado" not in res.stdout
     assert "fingerprint" in res.stdout and "─" in res.stdout
+
+
+def test_repl_corrige_un_comando_mal_escrito():
+    res = run_cli(["--no-color"], stdin="prts\nexit\n")
+    assert "¿Querías decir «ports»?" in res.stdout
+
+
+def test_los_comandos_tambien_se_entienden_en_espanol():
+    for nuevo, viejo in (("aparatos", "hosts"), ("puertos", "ports"), ("riesgos", "risks"), ("webs", "fingerprint"),
+                         ("guardar", "save"), ("ayuda", "help"), ("salir", "exit"), ("estado", "status")):
+        assert netspectre.COMMANDS[nuevo] is netspectre.COMMANDS[viejo]
+
+
+def test_sin_objetivo_mira_la_red_de_este_equipo():
+    session = netspectre.Session(netspectre.Ansi(False), False, ping=False)
+    assert session.aim() == session.subnet
+    netspectre.apply_set(session, "target", "10.0.0.0/24")
+    assert session.aim() == "10.0.0.0/24"
+
+
+def test_objetivo_mal_escrito_sale_con_error():
+    res = run_cli(["--plain", "--target", "esto-no-es"])
+    assert res.returncode == 2
+    assert "--target" in res.stderr

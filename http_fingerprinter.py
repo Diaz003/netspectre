@@ -46,7 +46,7 @@ MAX_REDIRECTS = 5
 MAX_BODY_BYTES = 512 * 1024    # cap HTML download for regex analysis
 MAX_SIDECAR_BYTES = 32 * 1024  # robots.txt etc.
 DEFAULT_OVERALL_TIMEOUT = 25.0  # hard cap for the whole multi-path probe
-DEFAULT_USER_AGENT = "NetSpectre/2.0 (+local network audit)"
+DEFAULT_USER_AGENT = "NetSpectre (+local network audit)"
 
 # Layer weights (must sum to 100)
 W_HEADERS = 45

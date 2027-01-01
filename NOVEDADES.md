@@ -1,0 +1,20 @@
+# Novedades
+
+## 3.0
+
+- **Panel en el navegador.** Abres NetSpectre, pulsas «Escanear mi red» y ves cada aparato, qué tiene abierto y cómo arreglarlo. Solo se puede abrir desde tu propio ordenador.
+- **Dice qué es cada aparato:** router, móvil, impresora, cámara… y su marca, con la lista de fabricantes de Wireshark. La tabla de marcas de antes tenía errores.
+- **Todo en español,** también los consejos y los informes.
+- **Consola más fácil:** ya sabe cuál es tu red, `todo` la revisa de principio a fin y te avisa si escribes mal un comando. Los comandos de siempre siguen igual.
+- **Doble clic** en `abrir.bat` para empezar.
+
+Si lo usas en scripts: `--plain`, `--json` y los campos del JSON no han cambiado. Los textos que salen por pantalla, sí.
+
+## 2.0
+
+- Reconoce qué hay detrás de cada web con `fingerprint`.
+- Arreglos en Windows: puertos cerrados, símbolos y tuberías.
+
+## 1.0
+
+- Consola, puertos TCP y UDP, riesgos, perfiles e informes.
