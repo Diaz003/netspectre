@@ -32,7 +32,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-__version__ = "3.1.0"
+__version__ = "3.1.1"
 
 # ============================================================
 #  ANSI visual layer

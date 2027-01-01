@@ -51,7 +51,7 @@ Escribe `todo` para revisar tu red entera. [Aquí están todos los comandos](htt
 <details>
 <summary><b>Verlo desde el móvil, fuera de casa</b></summary>
 
-Con [Tailscale](https://tailscale.com) en el ordenador y en el móvil puedes abrir el panel desde el teléfono, estés donde estés. En el ordenador de casa (encendido):
+Con [Tailscale](https://tailscale.com) en el ordenador y en el móvil puedes abrir el panel desde el teléfono, estés donde estés. En el ordenador de casa (encendido), doble clic en `abrir-fuera.bat` (en Mac o Linux, `sh abrir-fuera.sh`). Si prefieres la consola:
 
 ```bash
 python netspectre.py --fuera

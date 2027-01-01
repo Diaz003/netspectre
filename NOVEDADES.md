@@ -2,7 +2,7 @@
 
 ## 3.1
 
-- **Desde el móvil, fuera de casa.** Con Tailscale, `python netspectre.py --fuera` enseña un código QR: lo escaneas con el teléfono y abres el panel de tu red de casa desde cualquier sitio. Al panel solo llegan tus propios aparatos de Tailscale y sigue haciendo falta la clave.
+- **Desde el móvil, fuera de casa.** Con Tailscale, doble clic en `abrir-fuera.bat` (o `python netspectre.py --fuera`) enseña un código QR: lo escaneas con el teléfono y abres el panel de tu red de casa desde cualquier sitio. Al panel solo llegan tus propios aparatos de Tailscale y sigue haciendo falta la clave.
 
 ## 3.0
 
