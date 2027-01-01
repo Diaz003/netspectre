@@ -67,7 +67,7 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
 <body>
 <header class="barra ancho">
   <a class="marca" href="./"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABMAAAAVCAYAAACkCdXRAAAAw0lEQVR42mNkwAE+///1H5s4LyMbIy49jMQaQoyhTOQYxMDAwLD/3a3/OA0jxSBcBjIxUBEw4XOVuIAEQTFk1+F0GTEG4Y0ASgELLomXH14QJUbQZTxbNjLwbNmI1XvochiJlpxkceb9Azj7wuunDIXqjoxM5BiEMztRYhi665jwZVyyEi2lBsLDjOrZidLwol1GJ2QjuhiMf+H1U3h4YZSwsBJg/7tb/z////Ufn1j/zf3/iS7s9r+79R+98IMZgssgACI+kvNERoykAAAAAElFTkSuQmCC">NetSpectre</a>
-  <nav><a href="./">Panel</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
+  <nav><a href="./">Panel</a><a href="aprende.html">Aprende</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
 </header>
 <main class="ancho">
 <h1>La consola</h1>
@@ -144,10 +144,10 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
     <b class="b">5000/tcp</b>   Panel web o UPnP                    <b class="a">REVISAR</b>  <b class="g">Synology DSM · DiskStation</b>
 
   <b class="c">192.168.1.120</b>  <b class="g">Cámara · Reolink</b>
-    <b class="b">554/tcp</b>    Vídeo de cámara                              <b class="g"></b>
+    <b class="b">554/tcp</b>    Vídeo de cámara                     <b class="a">REVISAR</b>  <b class="g"></b>
     <b class="b">80/tcp</b>     Página web                                   <b class="g">nginx · Reolink</b>
 
-  <b class="c">·</b> 21 puertos abiertos en 10 aparatos: <b class="r">3 peligros</b> y <b class="a">3 por revisar</b>
+  <b class="c">·</b> 21 puertos abiertos en 10 aparatos: <b class="r">3 peligros</b> y <b class="a">4 por revisar</b>
   <b class="c">·</b> «risks» te dice cómo arreglarlo</pre><pre class="estrecha"><b class="v">netspectre</b> <b class="c">192.168.1.0/24</b> <b class="v">&gt;</b> ports
 
   <b class="c">192.168.1.1</b>  <b class="g">Router</b>
@@ -184,10 +184,10 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
     <b class="b">5000</b>   Panel web o UPnP      <b class="a">REVISAR</b>
 
   <b class="c">192.168.1.120</b>  <b class="g">Cámara</b>
-    <b class="b">554</b>    Vídeo de cámara
+    <b class="b">554</b>    Vídeo de cámara       <b class="a">REVISAR</b>
     <b class="b">80</b>     Página web
 
-  <b class="c">·</b> 21 puertos abiertos en 10 aparatos: <b class="r">3 peligros</b> y <b class="a">3 por revisar</b>
+  <b class="c">·</b> 21 puertos abiertos en 10 aparatos: <b class="r">3 peligros</b> y <b class="a">4 por revisar</b>
   <b class="c">·</b> «risks» te dice cómo arreglarlo</pre></div></details>
 <details class="comando" id="cmd-udp"><summary><b>udp</b><span>lo mismo, con los puertos UDP</span></summary><div><p>Aquí están el DNS, la hora o el SNMP. Solo cuenta un puerto como abierto si contesta.</p><p>Se escribe <code>udp [red|ip] [top|all|53,123]</code></p><p>También vale <code>udpscan</code></p></div></details>
 <details class="comando" id="cmd-fingerprint"><summary><b>fingerprint</b><span>averigua qué hay detrás de cada web</span></summary><div><p>El tanto por ciento es lo seguro que está. Necesita aiohttp: pip install aiohttp</p><p>Se escribe <code>fingerprint [red|ip] [puertos]</code></p><p>También vale <code>webs</code>, <code>fp</code></p></div></details>
@@ -225,7 +225,12 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
            <b class="v">→ Ábrelo en el navegador para ver qué es. Si es UPnP y no lo usas,</b>
            <b class="v">  apágalo.</b>
 
-  <b class="c">·</b> en total, <b class="r">3 peligros</b> y <b class="a">3 por revisar</b></pre><pre class="estrecha"><b class="v">netspectre</b> <b class="c">192.168.1.0/24</b> <b class="v">&gt;</b> risks
+  <b class="a">REVISAR</b>  <b class="b">Vídeo de cámara</b>  <b class="g">192.168.1.120:554/tcp  Cámara</b>
+           <b class="g">El vídeo puede verse sin contraseña si no la has puesto</b>
+           <b class="v">→ Ponle usuario y contraseña a la cámara y no abras ese puerto a</b>
+           <b class="v">  internet.</b>
+
+  <b class="c">·</b> en total, <b class="r">3 peligros</b> y <b class="a">4 por revisar</b></pre><pre class="estrecha"><b class="v">netspectre</b> <b class="c">192.168.1.0/24</b> <b class="v">&gt;</b> risks
 
   Qué arreglar
   <b class="g">────────────────────────────────────</b>
@@ -275,7 +280,15 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
   <b class="v">  es. Si es UPnP y no lo usas,</b>
   <b class="v">  apágalo.</b>
 
-  <b class="c">·</b> en total, <b class="r">3 peligros</b> y <b class="a">3 por revisar</b></pre></div></details>
+  <b class="a">REVISAR</b>  <b class="b">Vídeo de cámara</b>
+  <b class="g">192.168.1.120:554/tcp  Cámara</b>
+  <b class="g">El vídeo puede verse sin contraseña</b>
+  <b class="g">si no la has puesto</b>
+  <b class="v">→ Ponle usuario y contraseña a la</b>
+  <b class="v">  cámara y no abras ese puerto a</b>
+  <b class="v">  internet.</b>
+
+  <b class="c">·</b> en total, <b class="r">3 peligros</b> y <b class="a">4 por revisar</b></pre></div></details>
 <details class="comando" id="cmd-osint"><summary><b>osint</b><span>este equipo y los vecinos que ya conoce</span></summary><div><p>No escanea nada: enseña lo que tu ordenador ya sabe.</p><p>Se escribe <code>osint</code></p><p>También vale <code>vecinos</code>, <code>arp</code></p></div></details>
 </section>
 <section aria-labelledby="g-ajustes"><h2 id="g-ajustes">Ajustes</h2>
@@ -292,7 +305,7 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
   <b class="c">aparatos</b>     10
   <b class="c">puertos</b>      21 por TCP y 0 por UDP
   <b class="c">webs</b>         5
-  <b class="c">riesgos</b>      3 peligros y 3 por revisar
+  <b class="c">riesgos</b>      3 peligros y 4 por revisar
   <b class="c">límites</b>      peligros sin límite, por revisar sin límite
   <b class="c">perfil</b>       ninguno
   <b class="c">registro</b>     apagado
@@ -304,7 +317,7 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
   <b class="c">aparatos</b>     10
   <b class="c">puertos</b>      21 por TCP y 0 por UDP
   <b class="c">webs</b>         5
-  <b class="c">riesgos</b>      3 peligros y 3 por revisar
+  <b class="c">riesgos</b>      3 peligros y 4 por revisar
   <b class="c">límites</b>      peligros sin límite, por revisar sin límite
   <b class="c">perfil</b>       ninguno
   <b class="c">registro</b>     apagado

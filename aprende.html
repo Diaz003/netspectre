@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aprende a defender tu red — NetSpectre</title>
+<meta name="description" content="Cómo piensa quien ataca una red, cómo se cierra cada puerta y dónde practicar de forma legal. Ciberseguridad para empezar, en español.">
+<meta name="theme-color" content="#0e1519">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23f3fffa' d='M5 1h6v1h2v1h1v3h1v9h-2v-1h-1v1h-2v-1H9v1H7v-1H6v1H4v-1H3v1H1V6h1V3h1V2h2z'/%3E%3Cpath fill='%230a0f12' d='M5 5h2v3H5zm4 0h2v3H9z'/%3E%3C/svg%3E">
+<style>
+:root { --noche: #0e1519; --tarjeta: #162026; --alta: #1d2a31; --linea: #2b3b43; --texto: #e8f1ec; --suave: #9db0ad;
+  --menta: #8fd9bf; --rojo: #ff7c6f; --ambar: #ffc24b; --px: 4px;
+  --esquinas: polygon(0 var(--px), var(--px) var(--px), var(--px) 0, calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px), 100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%, var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px))); }
+* { box-sizing: border-box; }
+html { background: var(--noche); color: var(--texto); font: 17px/1.6 system-ui, "Segoe UI", Roboto, sans-serif; color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; }
+a { color: var(--menta); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ambar); outline-offset: 2px; }
+.ancho { width: min(820px, 100% - 40px); margin-inline: auto; }
+h1, h2, .marca { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-weight: 700; }
+.barra { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.marca { display: flex; align-items: center; gap: 10px; font-size: 26px; text-decoration: none; color: var(--texto); }
+.marca img { width: 28px; height: 30px; image-rendering: pixelated; }
+.barra nav { display: flex; gap: 20px; }
+.barra nav a { color: var(--suave); text-decoration: none; padding: 8px 0; }
+.barra nav a:hover { color: var(--texto); text-decoration: underline; }
+main { padding-bottom: 70px; }
+h1 { font-size: clamp(34px, 6vw, 54px); line-height: 1.05; margin: 24px 0 10px; text-wrap: balance; }
+.lead { font-size: 20px; color: var(--suave); margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 30px; line-height: 1.1; margin: 42px 0 12px; }
+p { margin: 0 0 14px; }
+.bloque { background: var(--tarjeta); clip-path: var(--esquinas); padding: 20px 22px; margin: 16px 0; }
+.regla { box-shadow: inset 5px 0 0 var(--ambar); }
+.regla h2 { margin-top: 0; }
+ol.pasos { padding-left: 22px; margin: 0; } ol.pasos li { margin: 0 0 9px; }
+.puertas { display: grid; gap: 14px; margin: 16px 0; }
+.puerta { background: var(--tarjeta); clip-path: var(--esquinas); padding: 16px 18px; box-shadow: inset 5px 0 0 var(--menta); }
+.puerta h3 { margin: 0 0 8px; font-size: 20px; }
+.puerta p { margin: 0 0 6px; font-size: 16px; }
+.puerta .et { color: var(--suave); font-weight: 600; }
+.labs { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 12px; }
+.labs li { background: var(--tarjeta); clip-path: var(--esquinas); padding: 15px 18px; }
+.labs b { font-size: 18px; }
+.labs small { display: block; color: var(--suave); font-size: 15px; margin-top: 3px; }
+.aviso { background: var(--alta); clip-path: var(--esquinas); padding: 16px 18px; margin: 30px 0 0; font-size: 15px; color: var(--suave); }
+.volver { display: inline-block; margin-top: 22px; background: var(--alta); clip-path: var(--esquinas); padding: 12px 20px; text-decoration: none; color: var(--texto); font-weight: 600; }
+.volver:hover { background: var(--linea); }
+@media (max-width: 560px) { h2 { font-size: 25px; } .lead { font-size: 18px; } .barra nav { gap: 14px; } }
+</style>
+</head>
+<body>
+<header class="barra ancho">
+  <a class="marca" href="index.html"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23f3fffa' d='M5 1h6v1h2v1h1v3h1v9h-2v-1h-1v1h-2v-1H9v1H7v-1H6v1H4v-1H3v1H1V6h1V3h1V2h2z'/%3E%3Cpath fill='%230a0f12' d='M5 5h2v3H5zm4 0h2v3H9z'/%3E%3C/svg%3E" alt="">NetSpectre</a>
+  <nav><a href="index.html">Panel</a><a href="guide.html">Consola</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
+</header>
+<main class="ancho">
+
+  <h1>Aprende a defender tu red</h1>
+  <p class="lead">Para defenderte bien, ayuda entender cómo piensa quien ataca. Aquí va lo básico, en cristiano, y dónde practicar de verdad sin meterte en líos.</p>
+
+  <section class="bloque regla">
+    <h2>🔑 La regla de oro: permiso</h2>
+    <p>Antes de escanear o tocar nada, <b>la red tiene que ser tuya, o tienes que tener permiso claro del dueño</b>. Esto no es un detalle: es lo primero que hace un profesional, y lo que separa aprender de delinquir.</p>
+    <p>Que alguien te rete con un «a ver si puedes» <b>no es permiso</b>. Entrar en el aparato de otra persona sin que te deje es ilegal, aunque sea de un familiar y aunque sea por aprender. Si quieres practicar a lo bestia, hazlo en los laboratorios de aquí abajo: están hechos justo para eso.</p>
+  </section>
+
+  <h2>🔎 Cómo te encuentran</h2>
+  <p>Un escáner como NetSpectre —y cualquiera en tu red— da contigo en tres pasos:</p>
+  <div class="bloque">
+    <ol class="pasos">
+      <li><b>Llama a las puertas.</b> Prueba unos cuantos puertos de cada dirección. Si contestas (aceptando o rechazando), ya sabe que ahí hay algo.</li>
+      <li><b>Pesca a los callados.</b> A los que no contestan los saca de la tabla de vecinos (ARP), la lista de quién ha hablado con quién que tu sistema guarda solo.</li>
+      <li><b>Averigua qué eres.</b> Lee lo que suelta cada puerto abierto y, con tu MAC (que lleva el fabricante) y el nombre del equipo, adivina si eres un router, una cámara, un móvil…</li>
+    </ol>
+  </div>
+  <p>La defensa empieza aquí: <b>cuanto menos contestes y menos abras, menos pintas</b>.</p>
+
+  <h2>🚪 Las puertas más comunes</h2>
+  <p>Cada servicio abierto es una puerta. Esto es lo que miraría quien ataca —a nivel de idea, no de receta— y cómo se cierra y se nota.</p>
+  <div class="puertas">
+    <div class="puerta">
+      <h3>Webs y paneles de administración</h3>
+      <p><span class="et">Qué mira:</span> si entra sin clave o con la de fábrica, y si el panel viaja sin cifrar para leer la contraseña al vuelo.</p>
+      <p><span class="et">Cierra:</span> cambia la clave de fábrica, entra por HTTPS y no abras el panel a internet.</p>
+      <p><span class="et">Se nota:</span> muchos intentos de acceso fallidos en el registro del aparato.</p>
+    </div>
+    <div class="puerta">
+      <h3>Control a distancia (SSH, escritorio remoto, VNC)</h3>
+      <p><span class="et">Qué mira:</span> probar usuarios y contraseñas típicos una y otra vez hasta acertar.</p>
+      <p><span class="et">Cierra:</span> usa llaves en vez de contraseñas, ponlas largas y no lo abras a internet.</p>
+      <p><span class="et">Se nota:</span> ráfagas de intentos de login desde la misma dirección.</p>
+    </div>
+    <div class="puerta">
+      <h3>Carpetas compartidas (SMB, NFS)</h3>
+      <p><span class="et">Qué mira:</span> si puede entrar sin permiso y si el equipo está sin actualizar (por un fallo así se coló WannaCry).</p>
+      <p><span class="et">Cierra:</span> actualiza, apaga lo antiguo (SMBv1) y comparte solo lo justo, con contraseña.</p>
+      <p><span class="et">Se nota:</span> accesos a carpetas a horas raras o desde equipos que no conoces.</p>
+    </div>
+    <div class="puerta">
+      <h3>Bases de datos (Redis, MongoDB, MySQL…)</h3>
+      <p><span class="et">Qué mira:</span> muchas se dejan sin contraseña; quien llega, lee, borra o mete lo que quiera.</p>
+      <p><span class="et">Cierra:</span> pon contraseña y que escuchen solo en el propio equipo (127.0.0.1).</p>
+      <p><span class="et">Se nota:</span> conexiones desde direcciones que no son tus servidores.</p>
+    </div>
+    <div class="puerta">
+      <h3>Cámaras y domótica (RTSP, MQTT)</h3>
+      <p><span class="et">Qué mira:</span> si puede ver el vídeo sin clave o mandar órdenes a los aparatos de casa.</p>
+      <p><span class="et">Cierra:</span> pon usuario y contraseña, y no abras esos puertos a internet.</p>
+      <p><span class="et">Se nota:</span> el aparato enviando o recibiendo datos cuando no debería.</p>
+    </div>
+  </div>
+
+  <h2>🧪 Dónde practicar de verdad (legal)</h2>
+  <p>Estos sitios te dan máquinas «víctima» hechas para que practiques atacar y defender, con permiso y sin riesgo. Es donde de verdad se aprende a «entrar» en cosas.</p>
+  <ul class="labs">
+    <li><a href="https://tryhackme.com" target="_blank" rel="noopener"><b>TryHackMe</b></a><small>El mejor para empezar de cero. Todo en el navegador, te lleva de la mano paso a paso. Tiene parte gratis.</small></li>
+    <li><a href="https://portswigger.net/web-security" target="_blank" rel="noopener"><b>PortSwigger — Web Security Academy</b></a><small>Gratis del todo. Para aprender fallos de páginas web con ejercicios reales.</small></li>
+    <li><a href="https://picoctf.org" target="_blank" rel="noopener"><b>picoCTF</b></a><small>Retos tipo juego (CTF) para principiantes, hechos por una universidad. Gratis.</small></li>
+    <li><a href="https://www.hackthebox.com" target="_blank" rel="noopener"><b>Hack The Box</b></a><small>Para cuando tengas algo de base. Máquinas para atacar y su academia (HTB Academy).</small></li>
+    <li><a href="https://owasp.org/www-project-top-ten/" target="_blank" rel="noopener"><b>OWASP Top 10</b></a><small>La lista de los fallos de web más comunes, explicados. Para saber qué estudiar.</small></li>
+  </ul>
+
+  <h2>🧭 Por dónde empezar</h2>
+  <div class="bloque">
+    <ol class="pasos">
+      <li>Haz la ruta de principiante de <a href="https://tryhackme.com" target="_blank" rel="noopener">TryHackMe</a> («Pre Security» e «Intro to Cyber Security»).</li>
+      <li>Entiende lo básico de redes: qué es una IP, un puerto y una MAC (eso mismo que ves en NetSpectre).</li>
+      <li>Practica en esos laboratorios, sin prisa, un rato al día.</li>
+      <li>Vuelve a <b>tu propia red</b> con NetSpectre y mira qué entiendes ya. Verás cuánto has avanzado.</li>
+    </ol>
+  </div>
+
+  <div class="aviso">
+    <b>Con fines educativos.</b> Todo esto es para aprender a defender. Úsalo solo en tu red o con permiso claro del dueño; mirar o tocar la red de otra persona sin permiso es ilegal. No nos hacemos responsables del mal uso.
+  </div>
+
+  <a class="volver" href="index.html">← Volver al panel</a>
+
+</main>
+</body>
+</html>

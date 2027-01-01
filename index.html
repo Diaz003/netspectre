@@ -121,6 +121,8 @@ h2 { font-size: 40px; line-height: 1; margin: 0; overflow-wrap: anywhere; }
 .aprende .mira li { border-top: 2px solid var(--linea); padding: 11px 0; font-size: 16px; }
 .aprende .mira b { font-weight: 600; }
 .aprende .aviso { margin: 14px 0 0; font-size: 15px; color: var(--suave); }
+.cristiano { margin: 18px 0 0; padding: 14px 16px; background: var(--alta); clip-path: var(--esquinas); }
+.cristiano p { margin: 0; font-size: 16px; }
 
 @media (min-width: 980px) { .reja.partida { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); } aside.detalle { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; } }
 @media (max-width: 620px) {
@@ -132,6 +134,10 @@ h2 { font-size: 40px; line-height: 1; margin: 0; overflow-wrap: anywhere; }
   .detalle { padding: 20px 16px; } .detalle header img { width: 64px; height: 64px; } .detalle header { gap: 14px; }
   .riesgo { margin-left: 0; } .puerto { grid-template-columns: 58px minmax(0, 1fr); }
   .barra nav { gap: 16px; }
+  h2 { font-size: 34px; }
+  .aprende { padding: 16px 14px; } .cristiano { padding: 13px 14px; }
+  .aprende h3 { font-size: 26px; }
+  .detalle header p { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .nueva { animation: none; } }
 @media (max-width: 359px) { .marca { font-size: 26px; gap: 8px; } .barra, .barra nav { gap: 11px; } }
@@ -141,7 +147,7 @@ h2 { font-size: 40px; line-height: 1; margin: 0; overflow-wrap: anywhere; }
 <div class="aviso-demo" id="avisoDemo"><p class="ancho">Demo con una red inventada · aquí no se escanea nada. Para ver <b>tu</b> red, <a href="https://github.com/Diaz003/netspectre#empezar">descarga NetSpectre</a>. Mientras, trastea y prueba el <b>Modo aprender</b>.</p></div>
 <header class="barra ancho">
   <a class="marca" href="https://github.com/Diaz003/netspectre"><img alt="" id="logo">NetSpectre</a>
-  <nav><a href="guide.html">Consola</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
+  <nav><a href="aprende.html">Aprende</a><a href="guide.html">Consola</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
 </header>
 <canvas id="escena" aria-hidden="true"></canvas>
 <main class="ancho">
@@ -569,7 +575,7 @@ const motorReal = {
   escanear(o) { return this.pide("escanear", o); },
   parar() { return this.pide("parar", {}); },
 };
-const DEMO = /*DEMO*/{"red":"192.168.1.0/24","version":"3.2.0","equipos":[{"ip":"192.168.1.1","nombre":"Router","tipo":"router","tipoNombre":"Router","marca":"TP-Link","mac":"50:C7:BF:10:20:30","macPrivada":false,"puertos":[{"puerto":53,"proto":"tcp","servicio":"domain","nombre":"Nombres de internet (DNS)","respuesta":"","riesgos":[]},{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"TP-Link httpd · Router Login","riesgos":[{"nivel":"medium","motivo":"Panel de administración sin cifrar: la contraseña viaja a la vista","arreglo":"Entra por HTTPS si el aparato lo permite y cambia la contraseña de fábrica."}]},{"puerto":443,"proto":"tcp","servicio":"https","nombre":"Página web segura","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.20","nombre":"Este equipo","tipo":"ordenador","tipoNombre":"Ordenador","marca":"","mac":"","macPrivada":false,"puertos":[{"puerto":135,"proto":"tcp","servicio":"msrpc","nombre":"Servicios de Windows (RPC)","respuesta":"","riesgos":[]},{"puerto":445,"proto":"tcp","servicio":"microsoft-ds","nombre":"Carpetas compartidas","respuesta":"","riesgos":[{"nivel":"high","motivo":"Por aquí entró WannaCry en equipos sin actualizar","arreglo":"Actualiza el equipo, apaga SMBv1 y comparte solo las carpetas que hagan falta, con contraseña."}]}]},{"ip":"192.168.1.34","nombre":"iPhone","tipo":"movil","tipoNombre":"Móvil o tableta","marca":"","mac":"D2:8A:11:3C:77:05","macPrivada":true,"puertos":[{"puerto":62078,"proto":"tcp","servicio":"iphone-sync","nombre":"Sincronizar con iTunes","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.42","nombre":"tele-salon","tipo":"tele","tipoNombre":"Tele o Chromecast","marca":"LG","mac":"A8:23:FE:12:45:90","macPrivada":false,"puertos":[{"puerto":3000,"proto":"tcp","servicio":"http-dev","nombre":"Web en pruebas","respuesta":"","riesgos":[]},{"puerto":8009,"proto":"tcp","servicio":"chromecast","nombre":"Recibir vídeo (Chromecast)","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.50","nombre":"Impresora","tipo":"impresora","tipoNombre":"Impresora","marca":"Epson","mac":"64:EB:8C:55:21:0A","macPrivada":false,"puertos":[{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"Epson · EpsonNet","riesgos":[]},{"puerto":631,"proto":"tcp","servicio":"ipp","nombre":"Impresora","respuesta":"","riesgos":[]},{"puerto":9100,"proto":"tcp","servicio":"jetdirect","nombre":"Impresora","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.77","nombre":"raspberrypi","tipo":"placa","tipoNombre":"Raspberry Pi","marca":"Raspberry Pi","mac":"DC:A6:32:0C:14:E2","macPrivada":false,"puertos":[{"puerto":22,"proto":"tcp","servicio":"ssh","nombre":"Terminal remota (SSH)","respuesta":"SSH-2.0-OpenSSH_9.2p1","riesgos":[]},{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"nginx · Pi-hole","riesgos":[]},{"puerto":6379,"proto":"tcp","servicio":"redis","nombre":"Base de datos Redis","respuesta":"","riesgos":[{"nivel":"high","motivo":"Muchas veces está puesta sin contraseña","arreglo":"Ponle contraseña («requirepass») y que escuche solo en 127.0.0.1."}]}]},{"ip":"192.168.1.96","nombre":"nas","tipo":"servidor","tipoNombre":"Servidor o disco en red","marca":"Synology","mac":"00:11:32:7D:90:1B","macPrivada":false,"puertos":[{"puerto":22,"proto":"tcp","servicio":"ssh","nombre":"Terminal remota (SSH)","respuesta":"SSH-2.0-OpenSSH_9.2p1","riesgos":[]},{"puerto":139,"proto":"tcp","servicio":"netbios-ssn","nombre":"Carpetas compartidas, modo antiguo","respuesta":"","riesgos":[{"nivel":"medium","motivo":"Enseña nombres de equipos, usuarios y carpetas","arreglo":"Apaga «NetBIOS sobre TCP/IP» en el adaptador de red si no tienes equipos muy antiguos."}]},{"puerto":443,"proto":"tcp","servicio":"https","nombre":"Página web segura","respuesta":"","riesgos":[]},{"puerto":445,"proto":"tcp","servicio":"microsoft-ds","nombre":"Carpetas compartidas","respuesta":"","riesgos":[{"nivel":"high","motivo":"Por aquí entró WannaCry en equipos sin actualizar","arreglo":"Actualiza el equipo, apaga SMBv1 y comparte solo las carpetas que hagan falta, con contraseña."}]},{"puerto":5000,"proto":"tcp","servicio":"upnp","nombre":"Panel web o UPnP","respuesta":"Synology DSM · DiskStation","riesgos":[{"nivel":"medium","motivo":"Mira si pide contraseña al entrar","arreglo":"Ábrelo en el navegador para ver qué es. Si es UPnP y no lo usas, apágalo."}]}]},{"ip":"192.168.1.120","nombre":"Cámara","tipo":"camara","tipoNombre":"Cámara","marca":"Reolink","mac":"EC:71:DB:31:08:4F","macPrivada":false,"puertos":[{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"nginx · Reolink","riesgos":[]},{"puerto":554,"proto":"tcp","servicio":"rtsp","nombre":"Vídeo de cámara","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.143","nombre":"Aparato del hogar","tipo":"hogar","tipoNombre":"Aparato del hogar","marca":"Espressif","mac":"24:0A:C4:6E:02:9D","macPrivada":false,"puertos":[]},{"ip":"192.168.1.188","nombre":"Aparato sin nombre","tipo":"aparato","tipoNombre":"Aparato","marca":"","mac":"7A:31:0E:B9:42:6C","macPrivada":true,"puertos":[]}]}/*FIN DEMO*/;
+const DEMO = /*DEMO*/{"red":"192.168.1.0/24","version":"3.3.0","equipos":[{"ip":"192.168.1.1","nombre":"Router","tipo":"router","tipoNombre":"Router","marca":"TP-Link","mac":"50:C7:BF:10:20:30","macPrivada":false,"puertos":[{"puerto":53,"proto":"tcp","servicio":"domain","nombre":"Nombres de internet (DNS)","respuesta":"","riesgos":[]},{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"TP-Link httpd · Router Login","riesgos":[{"nivel":"medium","motivo":"Panel de administración sin cifrar: la contraseña viaja a la vista","arreglo":"Entra por HTTPS si el aparato lo permite y cambia la contraseña de fábrica."}]},{"puerto":443,"proto":"tcp","servicio":"https","nombre":"Página web segura","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.20","nombre":"Este equipo","tipo":"ordenador","tipoNombre":"Ordenador","marca":"","mac":"","macPrivada":false,"puertos":[{"puerto":135,"proto":"tcp","servicio":"msrpc","nombre":"Servicios de Windows (RPC)","respuesta":"","riesgos":[]},{"puerto":445,"proto":"tcp","servicio":"microsoft-ds","nombre":"Carpetas compartidas","respuesta":"","riesgos":[{"nivel":"high","motivo":"Por aquí entró WannaCry en equipos sin actualizar","arreglo":"Actualiza el equipo, apaga SMBv1 y comparte solo las carpetas que hagan falta, con contraseña."}]}]},{"ip":"192.168.1.34","nombre":"iPhone","tipo":"movil","tipoNombre":"Móvil o tableta","marca":"","mac":"D2:8A:11:3C:77:05","macPrivada":true,"puertos":[{"puerto":62078,"proto":"tcp","servicio":"iphone-sync","nombre":"Sincronizar con iTunes","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.42","nombre":"tele-salon","tipo":"tele","tipoNombre":"Tele o Chromecast","marca":"LG","mac":"A8:23:FE:12:45:90","macPrivada":false,"puertos":[{"puerto":3000,"proto":"tcp","servicio":"http-dev","nombre":"Web en pruebas","respuesta":"","riesgos":[]},{"puerto":8009,"proto":"tcp","servicio":"chromecast","nombre":"Recibir vídeo (Chromecast)","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.50","nombre":"Impresora","tipo":"impresora","tipoNombre":"Impresora","marca":"Epson","mac":"64:EB:8C:55:21:0A","macPrivada":false,"puertos":[{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"Epson · EpsonNet","riesgos":[]},{"puerto":631,"proto":"tcp","servicio":"ipp","nombre":"Impresora","respuesta":"","riesgos":[]},{"puerto":9100,"proto":"tcp","servicio":"jetdirect","nombre":"Impresora","respuesta":"","riesgos":[]}]},{"ip":"192.168.1.77","nombre":"raspberrypi","tipo":"placa","tipoNombre":"Raspberry Pi","marca":"Raspberry Pi","mac":"DC:A6:32:0C:14:E2","macPrivada":false,"puertos":[{"puerto":22,"proto":"tcp","servicio":"ssh","nombre":"Terminal remota (SSH)","respuesta":"SSH-2.0-OpenSSH_9.2p1","riesgos":[]},{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"nginx · Pi-hole","riesgos":[]},{"puerto":6379,"proto":"tcp","servicio":"redis","nombre":"Base de datos Redis","respuesta":"","riesgos":[{"nivel":"high","motivo":"Muchas veces está puesta sin contraseña","arreglo":"Ponle contraseña («requirepass») y que escuche solo en 127.0.0.1."}]}]},{"ip":"192.168.1.96","nombre":"nas","tipo":"servidor","tipoNombre":"Servidor o disco en red","marca":"Synology","mac":"00:11:32:7D:90:1B","macPrivada":false,"puertos":[{"puerto":22,"proto":"tcp","servicio":"ssh","nombre":"Terminal remota (SSH)","respuesta":"SSH-2.0-OpenSSH_9.2p1","riesgos":[]},{"puerto":139,"proto":"tcp","servicio":"netbios-ssn","nombre":"Carpetas compartidas, modo antiguo","respuesta":"","riesgos":[{"nivel":"medium","motivo":"Enseña nombres de equipos, usuarios y carpetas","arreglo":"Apaga «NetBIOS sobre TCP/IP» en el adaptador de red si no tienes equipos muy antiguos."}]},{"puerto":443,"proto":"tcp","servicio":"https","nombre":"Página web segura","respuesta":"","riesgos":[]},{"puerto":445,"proto":"tcp","servicio":"microsoft-ds","nombre":"Carpetas compartidas","respuesta":"","riesgos":[{"nivel":"high","motivo":"Por aquí entró WannaCry en equipos sin actualizar","arreglo":"Actualiza el equipo, apaga SMBv1 y comparte solo las carpetas que hagan falta, con contraseña."}]},{"puerto":5000,"proto":"tcp","servicio":"upnp","nombre":"Panel web o UPnP","respuesta":"Synology DSM · DiskStation","riesgos":[{"nivel":"medium","motivo":"Mira si pide contraseña al entrar","arreglo":"Ábrelo en el navegador para ver qué es. Si es UPnP y no lo usas, apágalo."}]}]},{"ip":"192.168.1.120","nombre":"Cámara","tipo":"camara","tipoNombre":"Cámara","marca":"Reolink","mac":"EC:71:DB:31:08:4F","macPrivada":false,"puertos":[{"puerto":80,"proto":"tcp","servicio":"http","nombre":"Página web","respuesta":"nginx · Reolink","riesgos":[]},{"puerto":554,"proto":"tcp","servicio":"rtsp","nombre":"Vídeo de cámara","respuesta":"","riesgos":[{"nivel":"medium","motivo":"El vídeo puede verse sin contraseña si no la has puesto","arreglo":"Ponle usuario y contraseña a la cámara y no abras ese puerto a internet."}]}]},{"ip":"192.168.1.143","nombre":"Aparato del hogar","tipo":"hogar","tipoNombre":"Aparato del hogar","marca":"Espressif","mac":"24:0A:C4:6E:02:9D","macPrivada":false,"puertos":[]},{"ip":"192.168.1.188","nombre":"Aparato sin nombre","tipo":"aparato","tipoNombre":"Aparato","marca":"","mac":"7A:31:0E:B9:42:6C","macPrivada":true,"puertos":[]}]}/*FIN DEMO*/;
 const motorDemo = {
   e: { fase: "inicio", hecho: 0, total: 0, error: "", segundos: 0, opciones: { red: DEMO.red, puertos: "top100", udp: false }, redes: [DEMO.red], webs: true, version: DEMO.version, equipos: [] },
   async estado() { return structuredClone(this.e); },
@@ -626,7 +632,7 @@ const SERVICIO_FAMILIA = {
   http: "web", https: "web", "http-alt": "web", "http-dev": "web", "http-proxy": "web", "https-alt": "web", cslistener: "web", "home-assistant": "web", plex: "web",
   ssh: "remoto", telnet: "remoto", "ms-wbt": "remoto", vnc: "remoto", "vnc-1": "remoto", adb: "remoto",
   "microsoft-ds": "compartir", "netbios-ssn": "compartir", nfs: "compartir", ftp: "compartir", git: "compartir",
-  redis: "basedatos", mysql: "basedatos", postgresql: "basedatos", "ms-sql": "basedatos", oracle: "basedatos", elasticsearch: "basedatos", couchdb: "basedatos", memcached: "basedatos",
+  redis: "basedatos", mysql: "basedatos", postgresql: "basedatos", "ms-sql": "basedatos", oracle: "basedatos", elasticsearch: "basedatos", couchdb: "basedatos", memcached: "basedatos", mongodb: "basedatos",
   rtsp: "camara", ipp: "impresora", jetdirect: "impresora",
   docker: "contenedor", "docker-tls": "contenedor", "k8s-api": "contenedor",
   chromecast: "casa", upnp: "casa", mqtt: "casa",
@@ -647,6 +653,30 @@ function aprendeDe(q) {
   }
   el.append(h("p", { class: "aviso" }, "Esto se enseña para que sepas defenderte. Úsalo solo en tu red o con permiso: mirar la de otra persona es ilegal. No nos hacemos responsables del mal uso."));
   return el;
+}
+
+// ---------- en cristiano: un resumen para quien empieza ----------
+const QUE_ES = {
+  router: "tu router: el aparato que da internet a toda la casa",
+  ordenador: "un ordenador",
+  movil: "un móvil o una tableta",
+  impresora: "una impresora",
+  tele: "una tele o un Chromecast",
+  servidor: "un servidor o un disco en red (un NAS)",
+  placa: "una placa tipo Raspberry Pi",
+  camara: "una cámara",
+  hogar: "un aparato de casa inteligente (domótica)",
+  aparato: "un aparato que no he sabido identificar del todo",
+};
+function enCristiano(q) {
+  const a = nivel(q, "high"), m = nivel(q, "medium");
+  const qué = QUE_ES[q.tipo] || "un aparato de la red";
+  let consejo;
+  if (a) consejo = `Tiene ${cuantos(a, "cosa en rojo", "cosas en rojo")}: eso es lo primero. Ábrelas y haz lo que pone en «Arréglalo».`;
+  else if (m) consejo = `Nada grave, pero hay ${cuantos(m, "cosa", "cosas")} en amarillo para revisar con calma.`;
+  else if (q.puertos.length) consejo = "Pinta bien: solo escucha por sitios normales, nada que preocupe.";
+  else consejo = "No tiene ninguna puerta abierta. Cuanto menos, mejor.";
+  return h("div", { class: "cristiano" }, h("p", {}, h("b", {}, "En cristiano: "), `es ${qué}. `, consejo));
 }
 
 // ---------- pintar ----------
@@ -731,6 +761,7 @@ function detalle(q, va) {
   const d = h("aside", { class: "detalle", "aria-label": `Detalles de ${q.nombre}` },
     h("header", {}, h("img", { src: ICONO[q.tipo], alt: "", width: 96, height: 96 }), h("div", {}, h("h2", {}, q.nombre), q.nombre !== q.tipoNombre && q.tipo !== "aparato" && h("p", {}, q.tipoNombre))),
     h("dl", { class: "ficha" }, ...datos.flatMap(([k, v, t]) => [h("dt", {}, k), h("dd", { class: t ? "texto" : false }, v)])));
+  if (!va) d.append(enCristiano(q));
   if (q.puertos.length) d.append(h("ul", { class: "puertos" }, ...[...q.puertos].sort((a, b) => gravedad(b) - gravedad(a) || a.puerto - b.puerto).map((p) =>
     h("li", {}, h("div", { class: "puerto" }, h("span", { class: "num" }, String(p.puerto)),
       h("span", {}, h("b", {}, p.nombre), p.proto === "udp" && " (UDP)", p.respuesta && h("small", {}, p.respuesta))),
@@ -761,15 +792,18 @@ function informe(formato) {
   }
   const limpio = (t) => String(t).replace(/[\\`*_<>[\]|#]/g, "\\$&"), s = [`# Informe de NetSpectre${REAL ? "" : " (demo, red inventada)"}`, "", `${fecha}. Red ${S.opciones.red}.`, "",
     `${cuantos(todo.length, "aparato", "aparatos")}, ${cuantos(suma(todo, "high"), "peligro", "peligros")} y ${suma(todo, "medium")} por revisar.`, ""];
+  s.push("## Cómo se te encuentra", "", ...DESCUBRE.map((t, i) => `${i + 1}. ${t}`), "");
+  const deberes = [];
   for (const q of todo) {
     s.push(`## ${limpio(q.nombre)} (${q.ip})`, "");
     if (!q.puertos.length) s.push("Nada abierto.", "");
     for (const p of q.puertos) {
       s.push(`- **${p.puerto}/${p.proto}** ${p.nombre}${p.respuesta ? `: ${limpio(p.respuesta)}` : ""}`);
-      for (const r of p.riesgos) s.push(`  - [ ] **${PALABRA[r.nivel]}.** ${r.motivo}. ${r.arreglo}`);
+      for (const r of p.riesgos) { s.push(`  - [ ] **${PALABRA[r.nivel]}.** ${r.motivo}. ${r.arreglo}`); deberes.push(`- [ ] ${limpio(q.nombre)} (${q.ip}) · ${p.puerto}: ${r.arreglo}`); }
     }
     if (q.puertos.length) s.push("");
   }
+  if (deberes.length) s.push("## Deberes (qué arreglar)", "", ...deberes, "");
   return s.join("\n");
 }
 $("#guardar").addEventListener("click", (ev) => {

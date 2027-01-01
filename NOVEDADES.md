@@ -1,5 +1,13 @@
 # Novedades
 
+## 3.3
+
+- **Te lo explica en cristiano.** Al abrir un aparato, te dice en una línea qué es y por dónde empezar, sin tecnicismos.
+- **Página «Aprende».** Una sección nueva con lo básico de ciberseguridad: cómo te encuentran, cómo se cierra cada puerta y dónde practicar de forma legal (TryHackMe, Hack The Box, PortSwigger…). Siempre con permiso y solo en tu red.
+- **Encuentra más cosas:** ahora reconoce MongoDB, cámaras (RTSP), domótica (MQTT), CouchDB y Oracle, cada una con su riesgo y su arreglo.
+- **Mejor informe:** al guardarlo viene con la explicación de cómo te encuentran y una lista de «deberes» para ir arreglando.
+- **Más cómodo en el móvil.**
+
 ## 3.2
 
 - **Modo aprender.** En el panel, abre un aparato y enciende «Modo aprender»: te explica cómo te encuentran en la red, paso a paso, y qué miraría un atacante en cada puerta abierta, para que sepas cerrarla. Con fines educativos: úsalo solo en tu red o con permiso.

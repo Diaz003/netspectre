@@ -41,7 +41,7 @@ Se abre en el navegador. Pulsa **Escanear mi red** y ya está.
 
 NetSpectre no solo te dice qué tienes abierto: te enseña **cómo daría contigo un atacante y cómo cerrarle la puerta**. Abre un aparato y activa **Modo aprender**: verás, paso a paso, cómo se te descubre en la red y qué miraría alguien en cada puerta abierta.
 
-La idea es sencilla: para defenderte, primero hay que entender cómo piensa quien ataca.
+La idea es sencilla: para defenderte, primero hay que entender cómo piensa quien ataca. Y en la página [**Aprende**](https://diaz003.github.io/netspectre/aprende.html) tienes lo básico de ciberseguridad, cómo se cierra cada puerta y dónde practicar de forma legal.
 
 > **Con fines educativos.** Úsalo **solo en tu red o con permiso**; mirar la de otra persona es ilegal. No nos hacemos responsables del mal uso.
 

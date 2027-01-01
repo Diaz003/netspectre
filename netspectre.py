@@ -32,7 +32,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-__version__ = "3.2.0"
+__version__ = "3.3.0"
 
 # ============================================================
 #  ANSI visual layer
@@ -219,7 +219,7 @@ TOP_PORTS = [
     593, 623, 631, 873, 990, 993, 995, 1080, 1194, 1433, 1521, 1723, 2049,
     2082, 2083, 2375, 2376, 3000, 3268, 3306, 3389, 4443, 5000, 5060, 5432,
     5555, 5900, 5901, 5984, 6379, 6443, 6667, 8000, 8008, 8080, 8081, 8443,
-    8888, 9000, 9200, 9418, 11211, 161, 179, 500, 4500, 1719, 5061, 5038,
+    8888, 9000, 9200, 9418, 11211, 27017, 161, 179, 500, 4500, 1719, 5061, 5038,
     # estos ayudan a saber qué es cada aparato: cámara, domótica, Chromecast, impresora, Plex, iPhone
     554, 1883, 8009, 8123, 9100, 32400, 62078,
 ]
@@ -232,7 +232,7 @@ SERVICE_HINTS = {
     1521: "oracle", 1723: "pptp", 2049: "nfs", 2375: "docker", 2376: "docker-tls",
     3000: "http-dev", 3306: "mysql", 3389: "ms-wbt", 5000: "upnp", 5060: "sip",
     5061: "sips", 5432: "postgresql", 5555: "adb", 5900: "vnc", 5901: "vnc-1",
-    6379: "redis", 6443: "k8s-api", 8000: "http-alt", 8080: "http-proxy",
+    6379: "redis", 6443: "k8s-api", 27017: "mongodb", 8000: "http-alt", 8080: "http-proxy",
     8443: "https-alt", 9000: "cslistener", 9200: "elasticsearch", 11211: "memcached",
     465: "smtps", 554: "rtsp", 993: "imaps", 995: "pop3s", 1194: "openvpn", 1883: "mqtt",
     4443: "https-alt", 5984: "couchdb", 8008: "http-alt", 8009: "chromecast", 8081: "http-alt",
@@ -301,6 +301,7 @@ RISK_PORTS: dict[int, tuple[str, str, str]] = {
     5900: ("high", "vnc", "Suele ir sin cifrar y con contraseñas flojas"),
     5901: ("high", "vnc", "Suele ir sin cifrar y con contraseñas flojas"),
     445:  ("high", "smb", "Por aquí entró WannaCry en equipos sin actualizar"),
+    27017:("high", "mongodb", "Muchas veces está puesta sin contraseña"),
     # -- medium --
     21:   ("medium", "ftp", "Manda la contraseña sin cifrar, y a veces deja entrar sin ella"),
     139:  ("medium", "netbios", "Enseña nombres de equipos, usuarios y carpetas"),
@@ -312,6 +313,10 @@ RISK_PORTS: dict[int, tuple[str, str, str]] = {
     5000: ("medium", "upnp", "Mira si pide contraseña al entrar"),
     6443: ("medium", "k8s-api", "Comprueba que no acepte anónimos"),
     9200: ("medium", "elasticsearch", "En versiones antiguas viene sin contraseña"),
+    1521: ("medium", "oracle", "Está abierta a toda la red"),
+    5984: ("medium", "couchdb", "En versiones antiguas viene sin contraseña"),
+    554:  ("medium", "rtsp", "El vídeo puede verse sin contraseña si no la has puesto"),
+    1883: ("medium", "mqtt", "A veces va sin contraseña: se pueden leer y mandar órdenes a los aparatos"),
 }
 
 
@@ -476,6 +481,11 @@ REMEDIATIONS: dict[str, str] = {
     "upnp": "Ábrelo en el navegador para ver qué es. Si es UPnP y no lo usas, apágalo.",
     "k8s-api": "Quita el acceso anónimo y deja entrar solo por VPN.",
     "elasticsearch": "Activa la seguridad (usuario y TLS) y que escuche solo en la red privada.",
+    "mongodb": "Activa la autenticación y que escuche solo en 127.0.0.1.",
+    "oracle": "Que escuche solo en las IP que la usan y cambia las claves de fábrica.",
+    "couchdb": "Crea el usuario administrador y que escuche solo en 127.0.0.1.",
+    "rtsp": "Ponle usuario y contraseña a la cámara y no abras ese puerto a internet.",
+    "mqtt": "Ponle usuario y contraseña al broker y que escuche solo en tu red.",
     "ntp": "Actualízalo y añade «restrict default noquery».",
     "syslog": "Mándalos por TLS y acepta solo los equipos que conoces.",
     "ssdp": "Apaga UPnP en el router si no lo necesitas.",
@@ -559,6 +569,7 @@ PLAIN_NAMES: dict[int, str] = {
     8009: "Recibir vídeo (Chromecast)", 8080: "Página web", 8081: "Página web", 8123: "Home Assistant",
     8443: "Página web segura", 8888: "Página web", 9000: "Página web", 9100: "Impresora",
     9200: "Buscador Elasticsearch", 9418: "Repositorios Git", 11211: "Memoria caché (Memcached)",
+    27017: "Base de datos MongoDB",
     32400: "Servidor Plex", 62078: "Sincronizar con iTunes",
 }
 
