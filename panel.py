@@ -4,7 +4,9 @@
 La página es index.html, la misma que se ve de demo en GitHub. Este archivo la sirve
 y contesta a sus tres preguntas: cómo va, empieza y para.
 
-Solo escucha en 127.0.0.1, así que no se puede abrir desde otro equipo. Además:
+Por defecto solo escucha en 127.0.0.1, así que no se puede abrir desde otro equipo.
+Con --fuera escucha en la dirección de Tailscale, para verlo desde el móvil; ahí solo
+llegan tus propios aparatos de Tailscale. En los dos casos, lo mismo protege la API:
   * cada vez que se enciende crea una clave, y sin ella la API no contesta;
   * mira la cabecera Host, para que otra web no pueda colarse (DNS rebinding);
   * solo deja escanear redes privadas.
@@ -217,7 +219,11 @@ class Handler(BaseHTTPRequestHandler):
     def _own_address(self) -> bool:
         """Que hayan escrito nuestra dirección, no la de otra web que apunte aquí."""
         port = self.server.server_address[1]
-        return self.headers.get("Host", "") in (f"{HOST}:{port}", f"localhost:{port}")
+        host = getattr(self.server, "public_host", HOST)
+        allowed = {f"{host}:{port}"}
+        if host == HOST:
+            allowed.add(f"localhost:{port}")
+        return self.headers.get("Host", "") in allowed
 
     def _has_key(self) -> bool:
         given = self.headers.get("X-NetSpectre", "").encode("utf-8", "replace")
@@ -286,24 +292,39 @@ class Handler(BaseHTTPRequestHandler):
                 "font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
 
 
-def make_server(session, port: int = DEFAULT_PORT) -> Server:
+def make_server(session, port: int = DEFAULT_PORT, host: str = HOST) -> Server:
     """El servidor ya enlazado. Si el puerto está ocupado, coge uno libre."""
     try:
-        server = Server((HOST, port), Handler)
+        server = Server((host, port), Handler)
     except OSError:
-        server = Server((HOST, 0), Handler)
+        server = Server((host, 0), Handler)
+    server.public_host = host
     server.panel = Panel(session)
     return server
 
 
-def serve(session, open_browser: bool = True) -> int:
-    """Enciende el panel y se queda hasta Ctrl+C."""
+def serve(session, open_browser: bool = True, host: str = HOST) -> int:
+    """Enciende el panel y se queda hasta Ctrl+C. Con host distinto de 127.0.0.1, enseña un QR."""
     a = session.ansi
-    server = make_server(session)
-    url = f"http://{HOST}:{server.server_address[1]}/#{server.panel.key}"
-    print(f"  {a.bold}El panel está en tu navegador.{a.reset} Si no se ha abierto solo, entra aquí:\n")
-    print(f"  {a.b_cyan}{url}{a.reset}\n")
-    print(f"  {a.gray}Deja esta ventana abierta mientras lo uses. Para cerrarlo, Ctrl+C.{a.reset}\n")
+    server = make_server(session, host=host)
+    url = f"http://{host}:{server.server_address[1]}/#{server.panel.key}"
+    if host != HOST:
+        print(f"  {a.bold}Abre NetSpectre en el móvil.{a.reset} Con Tailscale encendido en el móvil,")
+        print("  apunta la cámara a este código:\n")
+        try:
+            import qr
+            print(qr.terminal(url))
+            print()
+        except Exception:  # noqa: BLE001 - si el QR fallara, queda la dirección de abajo
+            pass
+        print("  O escribe esta dirección en el navegador del móvil:\n")
+        print(f"  {a.b_cyan}{url}{a.reset}\n")
+        print(f"  {a.gray}Solo tus aparatos de Tailscale llegan aquí. Para cerrarlo, Ctrl+C.{a.reset}\n")
+        open_browser = False
+    else:
+        print(f"  {a.bold}El panel está en tu navegador.{a.reset} Si no se ha abierto solo, entra aquí:\n")
+        print(f"  {a.b_cyan}{url}{a.reset}\n")
+        print(f"  {a.gray}Deja esta ventana abierta mientras lo uses. Para cerrarlo, Ctrl+C.{a.reset}\n")
     sys.stdout.flush()
     if open_browser:
         threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()

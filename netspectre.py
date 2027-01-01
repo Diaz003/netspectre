@@ -32,7 +32,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-__version__ = "3.0.2"
+__version__ = "3.1.0"
 
 # ============================================================
 #  ANSI visual layer
@@ -779,6 +779,55 @@ def detect_default_subnet() -> str:
         return str(ipaddress.ip_network(f"{detect_local_ip()}/24", strict=False))
     except (OSError, ValueError):
         return "192.168.1.0/24"
+
+
+# Tailscale le pone a cada aparato una dirección de este rango (el CGNAT 100.64.0.0/10).
+_TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _own_ipv4s() -> list[str]:
+    """Las direcciones IPv4 de este equipo, según lo que sabe el sistema."""
+    ips: set[str] = set()
+    try:
+        ips.update(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(info[4][0])
+    except OSError:
+        pass
+    return list(ips)
+
+
+def tailscale_ip() -> str:
+    """La dirección de Tailscale de este equipo, o '' si no la hay."""
+    exes = ["tailscale"]
+    if _IS_WIN:
+        exes.append(r"C:\Program Files\Tailscale\tailscale.exe")
+    else:
+        exes.append("/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+    for exe in exes:                                  # primero, preguntarle al propio Tailscale
+        if exe != "tailscale" and not os.path.exists(exe):
+            continue
+        try:
+            out = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True,  # noqa: S603
+                                 errors="replace", timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        for line in out.splitlines():
+            try:
+                if ipaddress.ip_address(line.strip()) in _TAILSCALE_NET:
+                    return line.strip()
+            except ValueError:
+                continue
+    for ip in _own_ipv4s():                           # si no, mirar las direcciones del equipo
+        try:
+            if ipaddress.ip_address(ip) in _TAILSCALE_NET:
+                return ip
+        except ValueError:
+            continue
+    return ""
 
 
 def resolve_ptr(ip: str, timeout: float = 0.4) -> str:
@@ -2342,6 +2391,8 @@ def _main() -> int:
     parser.add_argument("--max-medium", type=int, default=None, metavar="N",
                         help="con --plain: sale con error si hay más de N por revisar")
     parser.add_argument("--no-browser", action="store_true", help="enciende el panel sin abrir el navegador")
+    parser.add_argument("--fuera", "--tailscale", dest="fuera", action="store_true",
+                        help="abre el panel para verlo desde el móvil por Tailscale (enseña un QR)")
     parser.add_argument("--no-color", action="store_true", help="sin colores")
     parser.add_argument("--log", metavar="ARCHIVO", help="va apuntando lo que encuentra")
     parser.add_argument("-V", "--version", action="version", version=f"NetSpectre {__version__}")
@@ -2382,9 +2433,22 @@ def _main() -> int:
     if args.plain:
         return run_plain(session, args)
 
+    if args.console:
+        draw_banner(ansi)
+        repl(session)
+        return 0
+    if args.fuera:
+        ip = tailscale_ip()
+        if not ip:
+            error(ansi, "No veo Tailscale encendido en este equipo.")
+            info(ansi, "Ábrelo (o instálalo desde tailscale.com) y vuelve a intentarlo.")
+            return 1
+        import panel
+        draw_banner(ansi)
+        return panel.serve(session, open_browser=False, host=ip)
     # Sin opciones se abre el panel. Por SSH o con los comandos por tubería no hay
     # navegador delante: ahí sale la consola de siempre.
-    if args.console or not sys.stdin.isatty() or os.environ.get("SSH_CONNECTION"):
+    if not sys.stdin.isatty() or os.environ.get("SSH_CONNECTION"):
         draw_banner(ansi)
         repl(session)
         return 0

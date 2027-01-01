@@ -49,6 +49,21 @@ Escribe `todo` para revisar tu red entera. [Aquí están todos los comandos](htt
 </details>
 
 <details>
+<summary><b>Verlo desde el móvil, fuera de casa</b></summary>
+
+Con [Tailscale](https://tailscale.com) en el ordenador y en el móvil puedes abrir el panel desde el teléfono, estés donde estés. En el ordenador de casa (encendido):
+
+```bash
+python netspectre.py --fuera
+```
+
+Sale un código QR en la ventana. Con Tailscale encendido en el móvil, apúntale la cámara y se abre el panel: ves tu red de casa, la que mira el ordenador.
+
+Al panel solo llegan tus propios aparatos de Tailscale, y sigue haciendo falta la clave. Aun así, **solo tu red o con permiso**: mirar la de otra persona es ilegal.
+
+</details>
+
+<details>
 <summary><b>Usarlo en scripts</b></summary>
 
 ```bash

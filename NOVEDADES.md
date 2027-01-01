@@ -1,5 +1,9 @@
 # Novedades
 
+## 3.1
+
+- **Desde el móvil, fuera de casa.** Con Tailscale, `python netspectre.py --fuera` enseña un código QR: lo escaneas con el teléfono y abres el panel de tu red de casa desde cualquier sitio. Al panel solo llegan tus propios aparatos de Tailscale y sigue haciendo falta la clave.
+
 ## 3.0
 
 - **Panel en el navegador.** Abres NetSpectre, pulsas «Escanear mi red» y ves cada aparato, qué tiene abierto y cómo arreglarlo. Solo se puede abrir desde tu propio ordenador.

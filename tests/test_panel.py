@@ -60,6 +60,31 @@ def test_otra_web_que_apunte_aqui_no_entra(server):
         assert ask(server, "GET", path, host="malo.example")[0].status == 403
 
 
+def test_desde_tailscale_solo_entra_su_direccion(server):
+    server.public_host = "100.64.1.2"                 # como si escuchara en Tailscale
+    port = server.server_address[1]
+    assert server.public_host == "100.64.1.2"
+    assert ask(server, "GET", "/", key=None, host=f"100.64.1.2:{port}")[0].status == 200
+    for host in (f"localhost:{port}", f"127.0.0.1:{port}", "malo.example"):
+        assert ask(server, "GET", "/", key=None, host=host)[0].status == 403
+
+
+def test_tailscale_ip_coge_la_de_su_rango(monkeypatch):
+    class Reply:
+        stdout = "100.101.102.103\n"
+    monkeypatch.setattr(ns.subprocess, "run", lambda *a, **k: Reply())
+    assert ns.tailscale_ip() == "100.101.102.103"
+
+
+def test_sin_tailscale_no_hay_direccion(monkeypatch):
+    def boom(*a, **k):
+        raise OSError("no está")
+    monkeypatch.setattr(ns.subprocess, "run", boom)
+    monkeypatch.setattr(ns.os.path, "exists", lambda p: False)
+    monkeypatch.setattr(ns, "_own_ipv4s", lambda: ["192.168.1.5", "127.0.0.1"])
+    assert ns.tailscale_ip() == ""
+
+
 def test_la_pagina_no_lleva_la_clave_y_solo_ejecuta_lo_suyo(server):
     res, html = ask(server, "GET", "/", key=None)
     assert res.status == 200

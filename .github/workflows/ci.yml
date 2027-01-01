@@ -24,7 +24,7 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Compile all modules
-        run: python -m py_compile netspectre.py panel.py
+        run: python -m py_compile netspectre.py panel.py qr.py
 
       - name: Version banner matches pyproject
         run: |
