@@ -8,7 +8,7 @@
 
 <a href="https://diaz003.github.io/netspectre/"><img src="docs/demo.gif" alt="NetSpectre escaneando una red de ejemplo: un fantasma ilumina los aparatos según los encuentra y avisa de los peligrosos" width="100%"></a>
 
-<sub>Es la demo, con una red inventada.</sub>
+<sub>La demo, con una red de ejemplo. Pruébala entera sin escanear nada de verdad.</sub>
 
 </div>
 
@@ -21,7 +21,21 @@
 Se abre en el navegador. Pulsa **Escanear mi red** y ya está.
 
 > [!WARNING]
-> Úsalo solo en redes tuyas o con permiso. Escanear redes ajenas puede ser delito.
+> Úsalo **solo en tu red o con permiso**. Escanear la red de otra persona es ilegal. Para probarlo sin tocar nada, usa [la demo](https://diaz003.github.io/netspectre/): lleva una red de ejemplo y no escanea nada.
+
+## Así se ve
+
+<p align="center">
+  <img src="docs/captura-pc.png" width="100%" alt="La lista de aparatos de la red con su riesgo y, al lado, una Raspberry Pi con la base de datos Redis marcada como peligro y cómo arreglarla">
+</p>
+
+<p align="center">
+  <img src="docs/captura-movil.png" width="43%" alt="La misma lista de aparatos en el móvil">
+  &nbsp;&nbsp;
+  <img src="docs/captura-arreglo.png" width="43%" alt="En el móvil, un aparato abierto con el riesgo y cómo cerrarlo">
+</p>
+
+<div align="center"><sub>Cada aparato con su riesgo y cómo cerrarlo. En el ordenador y en el móvil.</sub></div>
 
 <details>
 <summary><b>Prefiero la consola</b></summary>

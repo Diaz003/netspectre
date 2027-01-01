@@ -16,9 +16,6 @@ scan.log
 ip.txt
 *.log
 
-# Freebuff workspace metadata
-.freebuff/
-
 # OS / editor
 .DS_Store
 Thumbs.db
