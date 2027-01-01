@@ -8,7 +8,7 @@
 
 <a href="https://diaz003.github.io/netspectre/"><img src="docs/demo.gif" alt="NetSpectre escaneando una red de ejemplo: un fantasma ilumina los aparatos según los encuentra y avisa de los peligrosos" width="100%"></a>
 
-<sub>La demo, con una red de ejemplo. Pruébala entera sin escanear nada de verdad.</sub>
+<sub>Demo en vivo con una red inventada: pruébala entera y aprende cómo te encontrarían, sin escanear nada.</sub>
 
 </div>
 
@@ -37,31 +37,27 @@ Se abre en el navegador. Pulsa **Escanear mi red** y ya está.
 
 <div align="center"><sub>Cada aparato con su riesgo y cómo cerrarlo. En el ordenador y en el móvil.</sub></div>
 
-<details>
-<summary><b>Prefiero la consola</b></summary>
+## 🎓 Aprende cómo te encontrarían
+
+NetSpectre no solo te dice qué tienes abierto: te enseña **cómo daría contigo un atacante y cómo cerrarle la puerta**. Abre un aparato y activa **Modo aprender**: verás, paso a paso, cómo se te descubre en la red y qué miraría alguien en cada puerta abierta.
+
+La idea es sencilla: para defenderte, primero hay que entender cómo piensa quien ataca.
+
+> **Con fines educativos.** Úsalo **solo en tu red o con permiso**; mirar la de otra persona es ilegal. No nos hacemos responsables del mal uso.
+
+## 📱 Verlo desde el móvil, fuera de casa
+
+Con [Tailscale](https://tailscale.com) en el ordenador y en el móvil, abres el panel desde el teléfono estés donde estés. En el ordenador de casa (encendido), **doble clic en `abrir-fuera.bat`** (en Mac o Linux, `sh abrir-fuera.sh`). Sale un **código QR**: apúntale la cámara del móvil y se abre tu red de casa.
+
+Solo llegan tus propios aparatos de Tailscale, y sigue haciendo falta la clave. Si prefieres la consola: `python netspectre.py --fuera`.
+
+## ⌨️ Prefiero la consola
 
 ```bash
 python netspectre.py --console
 ```
 
 Escribe `todo` para revisar tu red entera. [Aquí están todos los comandos](https://diaz003.github.io/netspectre/guide.html), con lo que enseña cada uno.
-
-</details>
-
-<details>
-<summary><b>Verlo desde el móvil, fuera de casa</b></summary>
-
-Con [Tailscale](https://tailscale.com) en el ordenador y en el móvil puedes abrir el panel desde el teléfono, estés donde estés. En el ordenador de casa (encendido), doble clic en `abrir-fuera.bat` (en Mac o Linux, `sh abrir-fuera.sh`). Si prefieres la consola:
-
-```bash
-python netspectre.py --fuera
-```
-
-Sale un código QR en la ventana. Con Tailscale encendido en el móvil, apúntale la cámara y se abre el panel: ves tu red de casa, la que mira el ordenador.
-
-Al panel solo llegan tus propios aparatos de Tailscale, y sigue haciendo falta la clave. Aun así, **solo tu red o con permiso**: mirar la de otra persona es ilegal.
-
-</details>
 
 <details>
 <summary><b>Usarlo en scripts</b></summary>

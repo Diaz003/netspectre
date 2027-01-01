@@ -1,5 +1,10 @@
 # Novedades
 
+## 3.2
+
+- **Modo aprender.** En el panel, abre un aparato y enciende «Modo aprender»: te explica cómo te encuentran en la red, paso a paso, y qué miraría un atacante en cada puerta abierta, para que sepas cerrarla. Con fines educativos: úsalo solo en tu red o con permiso.
+- **README más claro,** con lo de aprender, el móvil y la consola a la vista, sin tener que desplegar nada.
+
 ## 3.1
 
 - **Desde el móvil, fuera de casa.** Con Tailscale, doble clic en `abrir-fuera.bat` (o `python netspectre.py --fuera`) enseña un código QR: lo escaneas con el teléfono y abres el panel de tu red de casa desde cualquier sitio. Al panel solo llegan tus propios aparatos de Tailscale y sigue haciendo falta la clave.
