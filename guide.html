@@ -1,11 +1,20 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-modo="demo">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>La consola de NetSpectre</title>
 <meta name="description" content="Todos los comandos de NetSpectre, con lo que enseña cada uno.">
 <meta name="theme-color" content="#0e1519">
+<link rel="canonical" href="https://diaz003.github.io/netspectre/guide.html">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="La consola de NetSpectre">
+<meta property="og:description" content="Todos los comandos, con lo que enseña cada uno.">
+<meta property="og:image" content="https://diaz003.github.io/netspectre/docs/portada.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23f3fffa' d='M5 1h6v1h2v1h1v3h1v9h-2v-1h-1v1h-2v-1H9v1H7v-1H6v1H4v-1H3v1H1V6h1V3h1V2h2z'/%3E%3Cpath fill='%230a0f12' d='M5 5h2v3H5zm4 0h2v3H9z'/%3E%3C/svg%3E">
 <style>
 /* Letra de los títulos: Jersey 15, de Sarah Cadigan-Fried (licencia SIL OFL 1.1) */
@@ -24,19 +33,35 @@ h1, h2, .marca, .num { font-family: "Jersey 15", ui-monospace, monospace; font-w
 button, input, summary { font: inherit; color: inherit; }
 button, summary { cursor: pointer; }
 
-.barra { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.salta { position: absolute; left: 20px; top: -80px; z-index: 5; background: var(--fantasma); color: #0e1519; padding: 12px 18px; }
+.salta:focus { top: 10px; }
+.barra { display: flex; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 64px; }
 .marca { display: flex; align-items: center; gap: 10px; font-size: 30px; text-decoration: none; }
 .marca img { width: 30px; height: 33px; image-rendering: pixelated; }
-.barra nav { display: flex; gap: 22px; }
-.barra nav a { color: var(--suave); text-decoration: none; padding: 8px 0; }
-.barra nav a:hover { color: var(--texto); text-decoration: underline; }
-main { padding: 34px 0 80px; }
-main > p { margin: 0 0 22px; color: var(--suave); font-size: 19px; max-width: 60ch; text-wrap: balance; }
+.barra nav { display: flex; gap: 26px; }
+.barra nav a { color: var(--suave); text-decoration: none; min-height: 64px; display: grid; place-items: center; }
+.barra nav a:hover { color: var(--texto); }
+.barra nav a[aria-current] { color: var(--texto); box-shadow: inset 0 -4px 0 var(--menta); }
+@media (max-width: 620px) {
+  .barra { flex-wrap: wrap; } .marca { min-height: 56px; }
+  .barra nav { width: 100%; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 0; } .barra nav a { min-height: 44px; }
+}
+#escena { display: block; width: 100%; image-rendering: pixelated; background: #15212a; }
+main { padding: 34px 0 8px; }
+main > p { margin: 0 0 22px; color: var(--suave); font-size: 19px; max-width: 62ch; text-wrap: pretty; }
 h1 { font-size: clamp(44px, 6.4vw, 84px); line-height: .95; margin: 0 0 14px; }
 h2 { font-size: 40px; line-height: 1; margin: 46px 0 14px; }
 code { background: var(--alta); padding: 2px 7px; }
 pre { margin: 0; background: #090e11; padding: 18px 20px; font: 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; clip-path: var(--esquinas); color: #c6d3cf; width: fit-content; max-width: 100%; }
 pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta); } .a { color: var(--ambar); } .c { color: #7fd0f0; } .b { color: var(--fantasma); } .g { color: #8a9d9a; }
+.orden { position: relative; width: fit-content; max-width: 100%; }
+.orden pre { padding-right: 108px; }
+.orden button { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); border: 0; background: var(--alta); font-size: 16px; font-weight: 600; min-height: 40px; min-width: 84px; padding: 4px 12px; clip-path: var(--esquinas); }
+.orden button:hover { background: var(--linea); } .orden button:focus-visible { outline-offset: -4px; }
+.busca { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 46px 0 -24px; }
+.busca label { font: 400 30px/1 "Jersey 15", ui-monospace, monospace; }
+.busca input { flex: 1 1 260px; max-width: 460px; min-height: 52px; border: 2px solid var(--linea); border-radius: 0; background: var(--tarjeta); padding: 10px 14px; font-size: 17px; }
+.busca p { flex: 1 0 100%; margin: 0; color: var(--suave); }
 .ancha { min-width: min(100%, 720px); }
 .estrecha { display: none; width: 100%; }
 .comando { background: var(--tarjeta); clip-path: var(--esquinas); margin-bottom: 6px; }
@@ -53,6 +78,10 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
 .comando pre { margin-top: 8px; }
 .copia { display: grid; gap: 18px; }
 .copia p { margin: 0 0 7px; }
+@media (min-width: 1060px) {   /* el nombre del grupo a la izquierda, sus comandos a la derecha */
+  main > section { display: grid; grid-template-columns: 200px minmax(0, 1fr); margin-top: 52px; }
+  main > section > h2 { grid-row: 1 / span 20; margin: 0; padding-top: 11px; } main > section > :not(h2) { grid-column: 2; }
+}
 @media (max-width: 800px) {
   .ancha { display: none; } .estrecha { display: block; }
   pre { padding: 14px 12px; font-size: min(15px, calc((100vw - 32px - 28px) / 25.5)); }
@@ -60,19 +89,29 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
   .comando summary span { grid-row: 2; } .comando summary::after { grid-row: span 2; }
   .comando > div { padding: 2px 0 0; } .comando > div > p { padding-inline: 16px; } .comando > div > p:last-child { padding-bottom: 16px; }
 }
-@media (max-width: 620px) { .ancho { width: calc(100% - 32px); } .barra nav { gap: 16px; } }
-@media (max-width: 359px) { .marca { font-size: 26px; gap: 8px; } .barra, .barra nav { gap: 11px; } }
+@media (max-width: 620px) { .ancho { width: calc(100% - 32px); }
+  .orden { width: 100%; display: flex; gap: 6px; } .orden pre { flex: 1; padding-right: 12px; } .orden button { position: static; transform: none; flex: none; min-height: 44px; } .busca { margin-top: 36px; } }
+body { display: flex; flex-direction: column; } main { flex: 1 0 auto; }   /* el pie, siempre abajo del todo */
+[data-modo=real] .pie nav a:first-child { display: none; }
+.pie { margin-top: 60px; background: #0a1013; color: var(--suave); }
+.pie > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 40px; padding-block: 26px 30px; }
+.pie p { margin: 0; max-width: 62ch; font-size: 16px; }
+.pie nav { display: flex; flex-wrap: wrap; gap: 0 24px; } .pie nav a { min-height: 44px; display: grid; place-items: center; }
+.pie a:hover { color: var(--texto); }
 </style>
 </head>
 <body>
+<a class="salta" href="#contenido">Saltar al contenido</a>
 <header class="barra ancho">
-  <a class="marca" href="./"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABMAAAAVCAYAAACkCdXRAAAAw0lEQVR42mNkwAE+///1H5s4LyMbIy49jMQaQoyhTOQYxMDAwLD/3a3/OA0jxSBcBjIxUBEw4XOVuIAEQTFk1+F0GTEG4Y0ASgELLomXH14QJUbQZTxbNjLwbNmI1XvochiJlpxkceb9Azj7wuunDIXqjoxM5BiEMztRYhi665jwZVyyEi2lBsLDjOrZidLwol1GJ2QjuhiMf+H1U3h4YZSwsBJg/7tb/z////Ufn1j/zf3/iS7s9r+79R+98IMZgssgACI+kvNERoykAAAAAElFTkSuQmCC">NetSpectre</a>
-  <nav><a href="./">Panel</a><a href="aprende.html">Aprende</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
+  <a class="marca" href="index.html"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABMAAAAVCAYAAACkCdXRAAAAw0lEQVR42mNkwAE+///1H5s4LyMbIy49jMQaQoyhTOQYxMDAwLD/3a3/OA0jxSBcBjIxUBEw4XOVuIAEQTFk1+F0GTEG4Y0ASgELLomXH14QJUbQZTxbNjLwbNmI1XvochiJlpxkceb9Azj7wuunDIXqjoxM5BiEMztRYhi665jwZVyyEi2lBsLDjOrZidLwol1GJ2QjuhiMf+H1U3h4YZSwsBJg/7tb/z////Ufn1j/zf3/iS7s9r+79R+98IMZgssgACI+kvNERoykAAAAAElFTkSuQmCC">NetSpectre</a>
+  <nav aria-label="Páginas"><a href="index.html">Panel</a><a href="aprende.html">Aprende</a><a href="guide.html" aria-current="page">Consola</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
 </header>
-<main class="ancho">
+<canvas id="escena" aria-hidden="true"></canvas>
+<main class="ancho" id="contenido">
 <h1>La consola</h1>
 <p>Hace lo mismo que el panel, pero escribiendo. Ábrela así y escribe <code>todo</code>:</p>
 <pre>python netspectre.py --console</pre>
+<form class="busca" id="busca" role="search" hidden><label for="que">Busca un comando</label><input type="search" id="que" placeholder="guardar, puertos, riesgos…" autocomplete="off" spellcheck="false" autocapitalize="off"><p id="nada" role="status"></p></form>
 <!--COMANDOS-->
 <section aria-labelledby="g-buscar"><h2 id="g-buscar">Buscar</h2>
 <details class="comando" id="cmd-todo"><summary><b>todo</b><span>revisa la red entera, de principio a fin</span></summary><div><p>Es lo único que necesitas la primera vez: hace hosts, ports, fingerprint y risks seguidos.</p><p>Se escribe <code>todo [red|ip]</code></p><p>También vale <code>all</code>, <code>escanear</code></p></div></details>
@@ -338,10 +377,165 @@ pre b { font-weight: 400; } .r { color: var(--rojo); } .v { color: var(--menta);
 <div><p>Falla si hay algún peligro, para avisarte solo:</p><pre>python netspectre.py --plain -t 192.168.1.0/24 --max-high 0</pre></div>
 </div></section>
 </main>
+<footer class="pie"><div class="ancho">
+  <p>Con fines educativos. Úsalo solo en tu red o con permiso: mirar la de otra persona es ilegal. No nos hacemos responsables del mal uso.</p>
+  <nav aria-label="Enlaces"><a href="https://github.com/Diaz003/netspectre#empezar">Descargar</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
+</div></footer>
 <script>
+"use strict";
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 // guide.html#cmd-ports abre ese comando
 const abre = () => { const d = document.getElementById(location.hash.slice(1)); if (d && d.matches("details")) { d.open = true; d.scrollIntoView(); } };
 addEventListener("hashchange", abre); abre();
+// la página Aprende no va dentro del programa: desde el panel de verdad se abre la publicada
+if (document.documentElement.dataset.modo === "real") for (const a of $$('a[href="aprende.html"]')) { a.href = "https://diaz003.github.io/netspectre/aprende.html"; a.target = "_blank"; a.rel = "noopener"; }
+
+// ---------- copiar las órdenes que se escriben en la terminal ----------
+if (navigator.clipboard) for (const pre of $$("main > pre, .copia pre")) {
+  const caja = document.createElement("div"), b = document.createElement("button");
+  caja.className = "orden"; b.type = "button"; b.textContent = "Copiar"; b.setAttribute("aria-label", `Copiar: ${pre.textContent}`);
+  pre.replaceWith(caja); caja.append(pre, b);
+  b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(pre.textContent); b.textContent = "Copiado"; } catch { b.textContent = "No puedo"; }
+    setTimeout(() => { b.textContent = "Copiar"; }, 1600);
+  });
+}
+
+// ---------- buscar: mira el grupo, el nombre, lo que hace y sus otros nombres ----------
+const llano = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const comandos = $$(".comando").map((d) => ({ d, texto: llano([d.closest("section").querySelector("h2"), ...d.querySelectorAll("summary, p")].map((n) => n.textContent).join(" ")) }));
+const grupos = $$("main > section").filter((s) => s.querySelector(".comando"));
+function filtra() {
+  const palabras = llano($("#que").value).split(/\s+/).filter(Boolean);
+  let n = 0;
+  for (const c of comandos) { const si = palabras.every((p) => c.texto.includes(p)); c.d.hidden = !si; n += si; }
+  for (const g of grupos) g.hidden = !g.querySelector(".comando:not([hidden])");
+  $("#nada").textContent = n ? "" : "Ningún comando hace eso. Prueba con otra palabra.";
+}
+$("#busca").hidden = false;
+$("#que").addEventListener("input", filtra);
+$("#busca").addEventListener("submit", (ev) => { ev.preventDefault(); const v = comandos.filter((c) => !c.d.hidden); if (v.length && $("#que").value.trim()) { v[0].d.open = true; v[0].d.querySelector("summary").focus(); } });
+
+// ---------- la mesa: el fantasma mira cómo trabaja la consola ----------
+(() => {
+  const COLOR = { k: "#0a0f12", W: "#f3fffa", p: "#ffb3ab", s: "#bfeeda", S: "#8fd9bf", g: "#33424a", o: "#c9822f", y: "#ffc24b" };
+  const FANTASMA = `
+......WWWWWW.......
+....WWWWWWWWWW.....
+...WWWWWWWWWWWs....
+..WWWWWWWWWWWWss...
+..WWWWWWWWWWWWss...
+.WWWWWWkWWWWkWsss..
+.WWWWWkkWWWkkWsss..
+.WWWWWkkWWWkkWsss..
+.WWWWWWWWWWWWWsss..
+.WWWWppWWkWWppsss..
+.WWWWWWWWWWWWWsssS.
+WWWWWWWWWWWWWWsssS.
+WWWWWWWWWWWWWWWsssS
+.WWWWWWWWWWWWWWsssS
+..WWWWWWWWWWWWWssS.
+..WWWWWWWWWWWWWssS.
+..WWWWWWWWWWWWsssS.`;
+  const COLA = [`
+..WWWWWWWWWWWWsssS.
+..WWsWWWWsWWWWssSS..
+..Ws.sWWs.sWWsS....
+...s..ss...sSS.....`, `
+..WWWWWWWWWWWWsssS.
+...WWWsWWWWsWssS...
+...sWs.sWWs.sWS....
+....s...ss...S.....`];
+  const FAROL = `
+..ggg..
+.g...g.
+.ooooo.
+.yWWWy.
+.yWWWy.
+.yWWWy.
+.yyyyy.
+.ooooo.`;
+  const QUIETO = matchMedia("(prefers-reduced-motion: reduce)"), lienzo = $("#escena"), x = lienzo.getContext("2d"), ALTO = 64, SUELO = 50;
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => (n + .5) / 16);
+  function estampa(...dibujos) {
+    const filas = dibujos.flatMap((t) => t.replace(/^\n/, "").split("\n")), c = document.createElement("canvas");
+    c.width = Math.max(...filas.map((f) => f.length)); c.height = filas.length;
+    const q = c.getContext("2d");
+    filas.forEach((f, j) => [...f].forEach((p, i) => { if (COLOR[p]) { q.fillStyle = COLOR[p]; q.fillRect(i, j, 1, 1); } }));
+    return c;
+  }
+  const FANTASMAS = COLA.map((c) => estampa(FANTASMA, c)), LUZ = estampa(FAROL), LUNA = ["..yyy..", ".yyydy.", "yydyyyy", "yyyyydy", "ydyyyyy", ".yyydy.", "..yyy.."];
+  const claro = document.createElement("canvas"), oscuro = document.createElement("canvas");
+  const xc = claro.getContext("2d", { willReadFrequently: true }), xo = oscuro.getContext("2d", { willReadFrequently: true });
+  const TONO = {
+    si: { p: "#3b443d", q: "#454f46", z: "#2c332e", m: "#8d6146", M: "#b07c58", n: "#6d4a36", c: "#7b6a55", L: "#c9d8da", l: "#93a8ae", G: "#5d727b", g: "#33424a", R: "#ff6f61", D: "#c9493d", v: "#57a85c", V: "#2f6b3d" },
+    no: { p: "#15212a", q: "#1a2831", z: "#111b22", m: "#2c2426", M: "#3f302e", n: "#221c1f", c: "#22303a", L: "#3d4d55", l: "#2e3c44", G: "#25323a", g: "#1b262d", R: "#5a2f2f", D: "#472627", v: "#24402f", V: "#1a3024" } };
+  // lo que va saliendo en la pantalla: [color, tramos], como el informe de verdad visto de lejos
+  const m = "#7be3bd", b = "#63b9ec", w = "#c9d8da", d = "#4b6169", r = "#ff6f61", y = "#ffc24b";
+  const LINEAS = [[[m, 7], [b, 9]], [], [[w, 10], [d, 8], [d, 11]], [[w, 7], [d, 10], [d, 11]], [[w, 12], [d, 6], [d, 11]], [[r, 8], [w, 15]], [[r, 8], [w, 11]], [[y, 7], [w, 17]], [[m, 20]]];
+  const PASOS = LINEAS.map((l) => l.reduce((n, [, a]) => n + a + 2, 0) || 4), TOTAL = PASOS.reduce((a, n) => a + n, 0);
+  let W = 0, e = 4, cuadro = 0, visible = true, reloj = 0, ancho = 0, mx = 0;
+
+  function dibuja(c, t) {
+    const k = (q, a, h, u, v) => { c.fillStyle = t[q] || q; c.fillRect(a, h, u, v); };
+    k("p", 0, 0, W, ALTO);
+    for (let j = 3; j < SUELO - 4; j += 8) for (let i = (j % 16 > 8 ? 0 : 6); i < W; i += 12) { k("q", i, j, 2, 1); k("q", i, j + 1, 1, 1); }
+    for (let v = mx - 130; v > -32; v -= 190) ventana(v);
+    for (let v = mx + 112; v < W; v += 190) ventana(v);
+    function ventana(v) {
+      if (v < 4 || v + 34 > W) return;                              // si no cabe entera, no se dibuja
+      k("c", v - 2, 5, 32, 27); k("#1b2747", v, 7, 28, 23); LUNA.forEach((f, j) => [...f].forEach((p, i) => p !== "." && k(p === "y" ? "#f3e6b4" : "#d6c48a", v + 17 + i, 9 + j, 1, 1)));
+      for (const [a, h] of [[4, 10], [9, 15], [11, 9], [23, 23], [5, 25], [18, 27]]) k("#c9d8ff", v + a, h, 1, 1);
+      k("c", v + 13, 5, 2, 27); k("c", v - 2, 18, 32, 2); k("c", v - 4, 31, 36, 2);
+    }
+    k("z", 0, SUELO - 4, W, 4); k("M", 0, SUELO, W, 2); k("m", 0, SUELO + 2, W, ALTO); k("n", 0, SUELO + 8, W, 1);
+    // monitor, teclado, taza y planta
+    k("l", mx, 6, 54, 37); k("L", mx, 6, 54, 1); k("L", mx, 6, 1, 37); k("G", mx, 42, 54, 1); k("#070c0f", mx + 3, 9, 48, 29); k("G", mx + 44, 40, 2, 1);
+    k("G", mx + 21, 43, 12, 4); k("l", mx + 14, 47, 26, 3); k("G", mx + 14, 49, 26, 1);
+    if (mx + 74 > W) return;                                        // taza y planta, solo si caben enteras
+    k("L", mx + 62, 42, 7, 8); k("l", mx + 67, 42, 2, 8); k("L", mx + 69, 43, 2, 1); k("L", mx + 70, 44, 1, 3); k("L", mx + 69, 47, 2, 1); k("R", mx + 62, 44, 7, 2);
+    if (mx + 91 > W) return;
+    k("D", mx + 78, 43, 9, 7); k("R", mx + 77, 42, 11, 2); k("v", mx + 82, 32, 1, 10); k("v", mx + 79, 34, 3, 3); k("v", mx + 83, 31, 4, 3); k("V", mx + 83, 37, 4, 3); k("V", mx + 78, 38, 3, 2); k("v", mx + 81, 29, 2, 3);
+  }
+  function pantalla(quieto) {
+    let quedan = quieto ? TOTAL : (cuadro * 1.3) % (TOTAL + 70), py = 11;
+    LINEAS.forEach((l, i) => {
+      if (quedan <= 0) return;
+      let px = mx + 5;
+      for (const [col, largo] of l) { const n = Math.max(0, Math.min(largo, Math.floor(quedan))); x.fillStyle = col; x.fillRect(px, py, n, 2); quedan -= largo + 2; px += largo + 2; if (quedan <= 0) { x.fillStyle = COLOR.W; if (cuadro % 8 < 5) x.fillRect(px - largo - 2 + n + 1, py, 1, 2); return; } }
+      if (!l.length) quedan -= 4;
+      py += 3;
+    });
+  }
+  function pinta() {
+    if (!W) return;
+    const quieto = QUIETO.matches, gx = Math.round(mx - 17 + (quieto ? 0 : Math.sin(cuadro / 40) * 3)), gy = quieto ? 10 : Math.round(10.5 + Math.sin(cuadro / 6) * 1.6);
+    dibuja(xc, TONO.si); dibuja(xo, TONO.no);
+    const a = xc.getImageData(0, 0, W, ALTO), c = xo.getImageData(0, 0, W, ALTO), pa = new Uint32Array(a.data.buffer), pb = new Uint32Array(c.data.buffer);
+    const fx = gx + 10, fy = gy + 19, R = 36 + (quieto ? 0 : Math.sin(cuadro / 4) * 1.5), tx = mx + 27, ty = 26;
+    for (let j = 0; j < ALTO; j++) for (let i = Math.max(0, mx - 60); i < Math.min(W, mx + 120); i++) {
+      const luz = Math.max((1 - Math.hypot(i - fx, j - fy) / R) * 1.9, (1 - Math.hypot((i - tx) / 1.5, j - ty) / 38) * 1.5);
+      if (luz > BAYER[(j & 3) * 4 + (i & 3)]) pb[j * W + i] = pa[j * W + i];
+    }
+    x.putImageData(c, 0, 0);
+    pantalla(quieto);
+    x.drawImage(FANTASMAS[quieto ? 0 : (cuadro >> 2) & 1], gx - 10, gy - 2);
+    if (!quieto && cuadro % 46 < 2) { x.fillStyle = COLOR.W; x.fillRect(gx - 4, gy + 3, 2, 3); x.fillRect(gx + 1, gy + 3, 2, 3); }
+    x.drawImage(LUZ, gx + 7, gy + 15);
+  }
+  function mide() {
+    ancho = lienzo.clientWidth; if (!ancho) return;
+    e = ancho < 620 ? 3 : ancho < 1500 ? 4 : 5; W = Math.ceil(ancho / e);
+    for (const c of [lienzo, claro, oscuro]) { c.width = W; c.height = ALTO; }
+    lienzo.style.height = `${ALTO * e}px`;
+    mx = Math.round(W / 2 - (W < 150 ? 15 : 27)); pinta();
+  }
+  const anda = () => { clearInterval(reloj); if (visible && !QUIETO.matches && !document.hidden) reloj = setInterval(() => { cuadro++; pinta(); }, 80); else pinta(); };
+  new IntersectionObserver((v) => { visible = v[0].isIntersecting; anda(); }).observe(lienzo);
+  new ResizeObserver(() => { if (lienzo.clientWidth !== ancho) requestAnimationFrame(mide); }).observe(lienzo);
+  document.addEventListener("visibilitychange", anda); QUIETO.addEventListener("change", anda);
+  mide();
+})();
 </script>
 </body>
 </html>

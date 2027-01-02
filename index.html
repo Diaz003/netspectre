@@ -4,8 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NetSpectre: quién hay en tu red</title>
-<meta name="description" content="Mira qué aparatos hay en tu red, qué tienen abierto y cómo cerrarlo. Demo con una red inventada.">
+<meta name="description" content="Mira qué aparatos hay en tu red, qué tienen abierto y cómo cerrarlo. Demo con una red de ejemplo.">
 <meta name="theme-color" content="#0e1519">
+<link rel="canonical" href="https://diaz003.github.io/netspectre/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="¿Quién hay en tu red?">
+<meta property="og:description" content="Mira qué aparatos hay en tu red, qué tienen abierto y cómo cerrarlo. Pruébalo en la demo, sin instalar nada.">
+<meta property="og:image" content="https://diaz003.github.io/netspectre/docs/portada.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23f3fffa' d='M5 1h6v1h2v1h1v3h1v9h-2v-1h-1v1h-2v-1H9v1H7v-1H6v1H4v-1H3v1H1V6h1V3h1V2h2z'/%3E%3Cpath fill='%230a0f12' d='M5 5h2v3H5zm4 0h2v3H9z'/%3E%3C/svg%3E">
 <style>
 /* Letra de los títulos: Jersey 15, de Sarah Cadigan-Fried (licencia SIL OFL 1.1) */
@@ -24,14 +33,22 @@ h1, h2, .marca, .num { font-family: "Jersey 15", ui-monospace, monospace; font-w
 button, input, summary { font: inherit; color: inherit; }
 button, summary { cursor: pointer; }
 
-.barra { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.salta { position: absolute; left: 20px; top: -80px; z-index: 5; background: var(--fantasma); color: #0e1519; padding: 12px 18px; }
+.salta:focus { top: 10px; }
+.barra { display: flex; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 64px; }
 .marca { display: flex; align-items: center; gap: 10px; font-size: 30px; text-decoration: none; }
 .marca img { width: 30px; height: 33px; image-rendering: pixelated; }
-.barra nav { display: flex; gap: 22px; }
-.barra nav a { color: var(--suave); text-decoration: none; padding: 8px 0; }
-.barra nav a:hover { color: var(--texto); text-decoration: underline; }
+.barra nav { display: flex; gap: 26px; }
+.barra nav a { color: var(--suave); text-decoration: none; min-height: 64px; display: grid; place-items: center; }
+.barra nav a:hover { color: var(--texto); }
+.barra nav a[aria-current] { color: var(--texto); box-shadow: inset 0 -4px 0 var(--menta); }
+@media (max-width: 620px) {
+  .barra { flex-wrap: wrap; } .marca { min-height: 56px; }
+  .barra nav { width: 100%; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 0; } .barra nav a { min-height: 44px; }
+}
 .aviso-demo { background: var(--ambar); color: #221703; }
-.aviso-demo p { margin-block: 0; padding-block: 9px; font-size: 16px; }
+.aviso-demo p { margin-block: 0; padding-block: 9px; font-size: 16px; text-wrap: pretty; }
+.aviso-demo :focus-visible { outline-color: #221703; }
 
 #escena { display: block; width: 100%; image-rendering: pixelated; background: #15212a; }
 
@@ -39,7 +56,7 @@ button, summary { cursor: pointer; }
 h1 { font-size: clamp(44px, 6.4vw, 84px); line-height: .95; margin: 0 0 14px; text-wrap: balance; }
 .control p { margin: 0 0 22px; color: var(--suave); font-size: 19px; max-width: 56ch; text-wrap: balance; }
 .botones { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
-.boton { border: 0; background: var(--alta); padding: 13px 22px; min-height: 52px; clip-path: var(--esquinas); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; }
+.boton { border: 0; background: var(--alta); padding: 13px 22px; min-height: 54px; clip-path: var(--esquinas); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; }
 .boton:hover { background: var(--linea); }
 .boton:focus-visible { outline-offset: -6px; }
 .boton.grande { background: var(--fantasma); color: #0e1519; font-size: 19px; padding-inline: 28px; }
@@ -62,6 +79,14 @@ h1 { font-size: clamp(44px, 6.4vw, 84px); line-height: .95; margin: 0 0 14px; te
 .campos p { margin: 0; font-size: 16px; }
 code { font-family: ui-monospace, Consolas, monospace; font-size: .94em; }
 
+.tuya { padding: 26px 28px 28px; background: var(--tarjeta); clip-path: var(--esquinas); margin-bottom: 8px; }
+.tuya h2 { font-size: 36px; }
+.tuya ol { list-style: none; counter-reset: n; margin: 18px 0 22px; padding: 0; display: grid; gap: 13px; }
+.tuya li { counter-increment: n; display: grid; grid-template-columns: 34px minmax(0, 1fr); }
+.tuya li::before { content: counter(n); font: 400 34px/.8 "Jersey 15", ui-monospace, monospace; color: var(--menta); }
+.tuya small { display: block; color: var(--suave); font-size: 16px; }
+[data-modo=real] .tuya, [data-modo=real] .aviso-demo { display: none; }
+
 .progreso { height: 20px; background: var(--tarjeta); clip-path: var(--esquinas); margin: 0 0 12px; max-width: 760px; }
 .progreso i { display: block; height: 100%; width: 0; background: var(--menta); }
 
@@ -72,12 +97,12 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .94em; }
 .menu div button { background: none; border: 0; text-align: left; padding: 11px 14px; min-height: 44px; }
 .menu div button:hover { background: var(--linea); }
 
-.filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; }
 .filtros button { border: 0; background: none; color: var(--suave); padding: 9px 15px; min-height: 44px; clip-path: var(--esquinas); }
 .filtros button[aria-pressed=true] { background: var(--alta); color: var(--texto); }
 .filtros button:hover { color: var(--texto); }
 .filtros .num { margin-left: 7px; font-size: 24px; line-height: 1; }
-.reja { display: grid; gap: 24px; align-items: start; padding-bottom: 70px; }
+.reja { display: grid; gap: 24px; align-items: start; padding-bottom: 30px; }
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
 .fila { width: 100%; border: 0; background: var(--tarjeta); display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 18px; align-items: center; text-align: left; padding: 13px 20px 13px 16px; min-height: 76px; clip-path: var(--esquinas); }
 .fila:hover { background: var(--alta); }
@@ -109,10 +134,14 @@ h2 { font-size: 40px; line-height: 1; margin: 0; overflow-wrap: anywhere; }
 .riesgo strong { font-weight: 600; }
 .detalle .pista { margin: 20px 0 0; font-size: 16px; color: var(--suave); }
 
-.aprende-sw { display: flex; gap: 10px; align-items: center; margin: 0 0 16px; font-weight: 600; cursor: pointer; }
-.aprende-sw input { width: 20px; height: 20px; accent-color: var(--menta); flex: none; margin: 0; }
-.aprende-sw small { color: var(--suave); font-weight: 400; font-size: 16px; }
-.aprende { margin: 24px 0 0; padding: 18px 20px; background: var(--noche); clip-path: var(--esquinas); box-shadow: inset 4px 0 0 var(--menta); }
+.mandos { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 30px; margin-bottom: 16px; }
+.aprende-sw { display: flex; gap: 13px; align-items: center; min-height: 48px; cursor: pointer; line-height: 1.3; }
+.aprende-sw b { font-weight: 600; }
+.aprende-sw input { appearance: none; width: 52px; height: 28px; margin: 0; flex: none; cursor: pointer; background: linear-gradient(var(--suave), var(--suave)) 4px 4px / 20px 20px no-repeat var(--alta); clip-path: var(--esquinas); }
+.aprende-sw input:checked { background: linear-gradient(#0e1519, #0e1519) 28px 4px / 20px 20px no-repeat var(--menta); }
+.aprende-sw:focus-within:has(:focus-visible) { outline: 3px solid var(--ambar); outline-offset: 4px; }
+.aprende-sw small { color: var(--suave); font-size: 16px; }
+.aprende { margin: 24px 0 0; padding: 18px 20px; background: var(--noche); clip-path: var(--esquinas); }
 .aprende h3 { font-family: "Jersey 15", ui-monospace, monospace; font-weight: 400; font-size: 28px; line-height: 1; margin: 0 0 12px; color: var(--menta); }
 .aprende p { margin: 0 0 10px; font-size: 16px; }
 .aprende ol { margin: 0 0 14px; padding-left: 22px; }
@@ -124,33 +153,44 @@ h2 { font-size: 40px; line-height: 1; margin: 0; overflow-wrap: anywhere; }
 .cristiano { margin: 18px 0 0; padding: 14px 16px; background: var(--alta); clip-path: var(--esquinas); }
 .cristiano p { margin: 0; font-size: 16px; }
 
-@media (min-width: 980px) { .reja.partida { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); } aside.detalle { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; } }
+@media (min-width: 980px) { .reja.partida { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); } aside.detalle { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  aside.detalle::after { content: ""; display: block; position: sticky; bottom: -26px; height: 44px; margin: -6px -26px -26px; background: linear-gradient(transparent, var(--tarjeta) 80%); pointer-events: none; } }
+@media (min-width: 1100px) {
+  [data-modo=demo] main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; column-gap: 56px; }
+  [data-modo=demo] #zona { grid-area: 2 / 1 / auto / -1; } .tuya { grid-area: 1 / 2; align-self: center; margin-block: 30px; }
+}
 @media (max-width: 620px) {
   .ancho { width: calc(100% - 32px); }
   .control { padding-block: 24px; } .control p { font-size: 18px; }
-  .boton.grande { width: 100%; justify-content: center; }
+  .boton.grande { width: 100%; justify-content: center; } .tuya { padding: 22px 18px 20px; } .tuya .boton { width: 100%; justify-content: center; }
   .fila { grid-template-columns: 48px minmax(0, 1fr); gap: 2px 14px; padding: 12px 14px; }
   .fila img { grid-row: span 2; align-self: center; } .estado { grid-column: 2; text-align: left; }
   .detalle { padding: 20px 16px; } .detalle header img { width: 64px; height: 64px; } .detalle header { gap: 14px; }
   .riesgo { margin-left: 0; } .puerto { grid-template-columns: 58px minmax(0, 1fr); }
-  .barra nav { gap: 16px; }
   h2 { font-size: 34px; }
   .aprende { padding: 16px 14px; } .cristiano { padding: 13px 14px; }
   .aprende h3 { font-size: 26px; }
   .detalle header p { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .nueva { animation: none; } }
-@media (max-width: 359px) { .marca { font-size: 26px; gap: 8px; } .barra, .barra nav { gap: 11px; } }
+body { display: flex; flex-direction: column; } main { flex: 1 0 auto; }   /* el pie, siempre abajo del todo */
+[data-modo=real] .pie nav a:first-child { display: none; }
+.pie { margin-top: 60px; background: #0a1013; color: var(--suave); }
+.pie > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 40px; padding-block: 26px 30px; }
+.pie p { margin: 0; max-width: 62ch; font-size: 16px; }
+.pie nav { display: flex; flex-wrap: wrap; gap: 0 24px; } .pie nav a { min-height: 44px; display: grid; place-items: center; }
+.pie a:hover { color: var(--texto); }
 </style>
 </head>
 <body>
-<div class="aviso-demo" id="avisoDemo"><p class="ancho">Demo con una red inventada · aquí no se escanea nada. Para ver <b>tu</b> red, <a href="https://github.com/Diaz003/netspectre#empezar">descarga NetSpectre</a>. Mientras, trastea y prueba el <b>Modo aprender</b>.</p></div>
+<a class="salta" href="#contenido">Saltar al contenido</a>
+<div class="aviso-demo" id="avisoDemo"><p class="ancho">Demo con una red de ejemplo: aquí no se escanea nada. <a href="#tuya">Descarga NetSpectre</a> para ver la tuya, o prueba el <b>Modo aprender</b>.</p></div>
 <header class="barra ancho">
-  <a class="marca" href="https://github.com/Diaz003/netspectre"><img alt="" id="logo">NetSpectre</a>
-  <nav><a href="aprende.html">Aprende</a><a href="guide.html">Consola</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
+  <a class="marca" href="index.html"><img alt="" id="logo">NetSpectre</a>
+  <nav aria-label="Páginas"><a href="index.html" aria-current="page">Panel</a><a href="aprende.html">Aprende</a><a href="guide.html">Consola</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
 </header>
 <canvas id="escena" aria-hidden="true"></canvas>
-<main class="ancho">
+<main class="ancho" id="contenido">
   <section class="control">
     <h1 id="titulo" tabindex="-1">¿Quién hay en tu red?</h1>
     <p id="resumen" aria-live="polite">Encuentra los aparatos conectados, mira qué tienen abierto y cómo cerrarlo.</p>
@@ -180,12 +220,27 @@ h2 { font-size: 40px; line-height: 1; margin: 0; overflow-wrap: anywhere; }
     <p class="nota" id="permiso">Úsalo solo en tu red o con permiso. Escanear la de otros es ilegal.</p>
   </section>
   <section id="zona" hidden aria-label="Aparatos encontrados">
-    <label class="aprende-sw"><input type="checkbox" id="aprender"> <span>🎓 Modo aprender <small>— cómo te encontrarían, y cómo evitarlo</small></span></label>
-    <div class="filtros" id="filtros"></div>
+    <div class="mandos">
+      <div class="filtros" id="filtros"></div>
+      <label class="aprende-sw"><input type="checkbox" role="switch" id="aprender"> <span><b>Modo aprender</b> <small>Cómo te encontrarían y cómo evitarlo</small></span></label>
+    </div>
     <div class="reja" id="reja"><ul class="lista" id="lista-aparatos"></ul></div>
+  </section>
+  <section class="tuya" id="tuya" aria-labelledby="h-tuya">
+    <h2 id="h-tuya">Míralo en tu red</h2>
+    <ol>
+      <li><span>Instala <a href="https://www.python.org/downloads/">Python</a>.</span></li>
+      <li><span>Descarga NetSpectre y descomprímelo.</span></li>
+      <li><span>Doble clic en <code>abrir.bat</code>. <small>En Mac o Linux, <code>sh abrir.sh</code></small></span></li>
+    </ol>
+    <a class="boton" href="https://github.com/Diaz003/netspectre/archive/refs/heads/main.zip">Descargar NetSpectre</a>
   </section>
   <noscript><p>Esta página necesita JavaScript.</p></noscript>
 </main>
+<footer class="pie"><div class="ancho">
+  <p>Con fines educativos. Úsalo solo en tu red o con permiso: mirar la de otra persona es ilegal. No nos hacemos responsables del mal uso.</p>
+  <nav aria-label="Enlaces"><a href="https://github.com/Diaz003/netspectre#empezar">Descargar</a><a href="https://github.com/Diaz003/netspectre">GitHub</a></nav>
+</div></footer>
 <script>
 "use strict";
 // ---------- dibujos: cada letra es un píxel ----------
@@ -617,7 +672,7 @@ const DESCUBRE = [
 const FAMILIA_MIRA = {
   web: "Una web o un panel de administración. Miraría si entra sin clave o con la de fábrica, y si viaja sin cifrar para leer la contraseña al vuelo.",
   remoto: "Una forma de mandar en el aparato a distancia. Probaría usuarios y contraseñas típicos una y otra vez hasta dar con la buena.",
-  compartir: "Carpetas compartidas. Miraría si puede entrar sin permiso y si el equipo está sin actualizar (por un agujero así se coló WannaCry).",
+  compartir: "Miraría si puede entrar sin permiso y si el equipo está sin actualizar (por un agujero así se coló WannaCry).",
   basedatos: "Una base de datos. Muchas veces se deja sin contraseña: quien llega, lee, borra o mete lo que quiera.",
   camara: "El vídeo de una cámara. Miraría si puede verlo sin que le pida clave.",
   impresora: "Una impresora en red. Miraría lo que se imprime y si su panel de ajustes está abierto.",
@@ -672,7 +727,7 @@ function enCristiano(q) {
   const a = nivel(q, "high"), m = nivel(q, "medium");
   const qué = QUE_ES[q.tipo] || "un aparato de la red";
   let consejo;
-  if (a) consejo = `Tiene ${cuantos(a, "cosa en rojo", "cosas en rojo")}: eso es lo primero. Ábrelas y haz lo que pone en «Arréglalo».`;
+  if (a) consejo = `Tiene ${cuantos(a, "cosa en rojo", "cosas en rojo")}: eso es lo primero. Haz lo que pone en «Arréglalo».`;
   else if (m) consejo = `Nada grave, pero hay ${cuantos(m, "cosa", "cosas")} en amarillo para revisar con calma.`;
   else if (q.puertos.length) consejo = "Pinta bien: solo escucha por sitios normales, nada que preocupe.";
   else consejo = "No tiene ninguna puerta abierta. Cuanto menos, mejor.";
@@ -841,6 +896,7 @@ ANCHA.addEventListener("change", () => S && pinta());
 $("#aprender").addEventListener("change", () => { aprender = $("#aprender").checked; if (S) pinta(); });
 
 $("#avisoDemo").hidden = REAL;
+if (REAL) for (const a of document.querySelectorAll('a[href="aprende.html"]')) { a.href = "https://diaz003.github.io/netspectre/aprende.html"; a.target = "_blank"; a.rel = "noopener"; }
 if (!REAL) for (const c of $("#campos").querySelectorAll("input")) c.disabled = true;
 sigue().then(() => {
   if (!S) return;
